@@ -272,6 +272,9 @@ function Harness.newWorld(opts)
 					return {}
 				end,
 			},
+			ColorSequence = roblox.ColorSequence,
+			NumberSequence = roblox.NumberSequence,
+			NumberRange = roblox.NumberRange,
 			Random = Random,
 			task = task,
 			warn = function(...)

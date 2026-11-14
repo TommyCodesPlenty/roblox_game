@@ -12,6 +12,7 @@
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -56,6 +57,22 @@ local function corner(scale: number?)
 	return make("UICorner", { CornerRadius = UDim.new(scale or 0.15, 0) })
 end
 
+local function stroke(color: Color3?, thickness: number?)
+	return make("UIStroke", {
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Color = color or Color3.fromRGB(90, 100, 160),
+		Thickness = thickness or 2,
+		Transparency = 0.2,
+	})
+end
+
+local function gradient()
+	return make("UIGradient", {
+		Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(190, 195, 215)),
+		Rotation = 90,
+	})
+end
+
 local function textSize(maxSize: number, minSize: number?)
 	return make("UITextSizeConstraint", { MaxTextSize = maxSize, MinTextSize = minSize or 8 })
 end
@@ -64,9 +81,9 @@ local function text(props)
 	local defaults = {
 		BackgroundTransparency = 1,
 		TextColor3 = WHITE,
-		Font = Enum.Font.GothamBold,
+		Font = Enum.Font.FredokaOne,
 		TextScaled = true,
-		TextStrokeTransparency = 0.5,
+		TextStrokeTransparency = 0.6,
 		Text = "",
 	}
 	for k, v in props do
@@ -106,6 +123,8 @@ local function buildLobby(parent)
 		Parent = parent,
 	}, {
 		corner(0.2),
+		stroke(),
+		gradient(),
 		make("UISizeConstraint", { MinSize = Vector2.new(280, 70), MaxSize = Vector2.new(760, 120) }),
 	})
 	ui.lobbyTitle = text({
@@ -118,7 +137,7 @@ local function buildLobby(parent)
 	ui.lobbyStatus = text({
 		Size = UDim2.new(1, -16, 0.4, 0),
 		Position = UDim2.new(0, 8, 0.52, 0),
-		Font = Enum.Font.GothamMedium,
+		Font = Enum.Font.GothamBold,
 		TextColor3 = Color3.fromRGB(200, 255, 210),
 		MaxText = 20,
 		Parent = frame,
@@ -136,7 +155,7 @@ local function buildPlayerPanel(parent, side: number)
 		BackgroundColor3 = PANEL,
 		BackgroundTransparency = 0.2,
 		Parent = parent,
-	}, { corner(0.15) })
+	}, { corner(0.15), stroke(), gradient() })
 	local align = isLeft and Enum.TextXAlignment.Left or Enum.TextXAlignment.Right
 	local name = text({
 		Size = UDim2.new(1, -16, 0.34, 0),
@@ -149,7 +168,7 @@ local function buildPlayerPanel(parent, side: number)
 		Size = UDim2.new(1, -16, 0.24, 0),
 		Position = UDim2.new(0, 8, 0.36, 0),
 		TextXAlignment = align,
-		Font = Enum.Font.GothamMedium,
+		Font = Enum.Font.GothamBold,
 		TextColor3 = Color3.fromRGB(200, 200, 220),
 		MaxText = 16,
 		Parent = frame,
@@ -197,7 +216,7 @@ local function buildHud(parent)
 		BackgroundColor3 = PANEL,
 		BackgroundTransparency = 0.2,
 		Parent = hud,
-	}, { corner(0.15) })
+	}, { corner(0.15), stroke(), gradient() })
 	ui.score = text({
 		Size = UDim2.new(1, -8, 0.5, 0),
 		Position = UDim2.new(0, 4, 0.04, 0),
@@ -207,7 +226,7 @@ local function buildHud(parent)
 	ui.roundInfo = text({
 		Size = UDim2.new(1, -8, 0.4, 0),
 		Position = UDim2.new(0, 4, 0.55, 0),
-		Font = Enum.Font.GothamMedium,
+		Font = Enum.Font.GothamBold,
 		TextColor3 = ACCENT,
 		MaxText = 18,
 		Parent = centre,
@@ -231,12 +250,13 @@ local function buildBanner(parent)
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(0.6, 0.22),
-		Font = Enum.Font.GothamBlack,
+		Font = Enum.Font.FredokaOne,
 		TextStrokeTransparency = 0,
 		MaxText = 110,
 		Visible = false,
 		Parent = parent,
 	})
+	ui.bigScale = make("UIScale", { Scale = 1, Parent = ui.big })
 	ui.sub = text({
 		Name = "SubText",
 		AnchorPoint = Vector2.new(0.5, 0),
@@ -279,8 +299,8 @@ local function buildSelection(parent)
 			AutoButtonColor = true,
 			Text = "",
 			Parent = frame,
-		}, { corner(0.08) })
-		local stroke = make("UIStroke", {
+		}, { corner(0.08), gradient() })
+		local cardStroke = make("UIStroke", {
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 			Thickness = 3,
 			Color = WHITE,
@@ -303,7 +323,7 @@ local function buildSelection(parent)
 		local stats = text({
 			Position = UDim2.fromScale(0.05, 0.54),
 			Size = UDim2.fromScale(0.9, 0.2),
-			Font = Enum.Font.GothamMedium,
+			Font = Enum.Font.GothamBold,
 			TextColor3 = Color3.fromRGB(210, 210, 230),
 			MaxText = 18,
 			Parent = card,
@@ -311,7 +331,7 @@ local function buildSelection(parent)
 		local desc = text({
 			Position = UDim2.fromScale(0.05, 0.76),
 			Size = UDim2.fromScale(0.9, 0.2),
-			Font = Enum.Font.Gotham,
+			Font = Enum.Font.GothamMedium,
 			TextColor3 = Color3.fromRGB(180, 180, 200),
 			TextWrapped = true,
 			MaxText = 15,
@@ -319,13 +339,21 @@ local function buildSelection(parent)
 		})
 		local entry = {
 			button = card,
-			stroke = stroke,
+			stroke = cardStroke,
 			swatch = swatch,
 			name = name,
 			stats = stats,
 			desc = desc,
 			id = nil,
 		}
+		-- Grow a little on hover (desktop)
+		local cardScale = make("UIScale", { Scale = 1, Parent = card })
+		card.MouseEnter:Connect(function()
+			TweenService:Create(cardScale, TweenInfo.new(0.12), { Scale = 1.05 }):Play()
+		end)
+		card.MouseLeave:Connect(function()
+			TweenService:Create(cardScale, TweenInfo.new(0.12), { Scale = 1 }):Play()
+		end)
 		card.Activated:Connect(function()
 			local m = State.match
 			if not m or m.phase ~= "Selection" or not entry.id or m.myChoice then
@@ -522,6 +550,11 @@ local function updateBanner(m)
 	ui.banner.Visible = banner ~= ""
 	ui.banner.Text = banner
 	ui.big.Visible = big ~= ""
+	if big ~= "" and big ~= ui.big.Text then
+		-- Pop in whenever the big text changes (3, 2, 1, GO!, results)
+		ui.bigScale.Scale = 1.6
+		TweenService:Create(ui.bigScale, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+	end
 	ui.big.Text = big
 	ui.big.TextColor3 = bigColor
 	ui.sub.Visible = sub ~= ""

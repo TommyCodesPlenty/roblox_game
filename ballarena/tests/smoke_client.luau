@@ -35,7 +35,7 @@ local function guiSignal(inst, name)
 	return guiSignals[key]
 end
 for _, className in { "TextButton", "Frame" } do
-	for _, ev in { "Activated", "InputBegan" } do
+	for _, ev in { "Activated", "InputBegan", "MouseEnter", "MouseLeave" } do
 		pcall(roblox.implementProperty, className, ev, function(self)
 			return guiSignal(self, ev)
 		end)
@@ -53,6 +53,7 @@ end)
 roblox.implementMethod("Camera", "ViewportPointToRay", function(self, _x, _y)
 	return roblox.Ray.new(self.CFrame.Position, self.CFrame.LookVector)
 end)
+roblox.implementMethod("ParticleEmitter", "Emit", function() end)
 roblox.implementMethod("Workspace", "GetPropertyChangedSignal", function()
 	return Signal.new()
 end)

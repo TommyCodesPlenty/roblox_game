@@ -16,6 +16,7 @@ local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local State = require(script.Parent.State)
+local CameraController = require(script.Parent.CameraController)
 local Net = require(ReplicatedStorage:WaitForChild("BallArena"):WaitForChild("Net"))
 
 local RenderController = {}
@@ -54,17 +55,70 @@ local function ballMaterial(def): Enum.Material
 	return ok and material or Enum.Material.SmoothPlastic
 end
 
-local function makeBallPart(def, parent: Instance): Part
+local function makeBallPart(def, parent: Instance, fancy: boolean?): Part
 	local d = Config.Combat.BallRadius * 2
-	return newPart({
+	local color = ballColor(def)
+	local part = newPart({
 		Name = def.id,
 		Shape = Enum.PartType.Ball,
 		Size = Vector3.new(d, d, d),
-		Color = ballColor(def),
+		Color = color,
 		Material = ballMaterial(def),
 		Reflectance = def.visual.reflectance or 0,
 		Parent = parent,
 	})
+	-- Soft glow on the backdrop
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = 9
+	light.Brightness = 1.2
+	light.Parent = part
+	if fancy then
+		-- Motion trail. Attachments sit on the spin axis so rolling doesn't wobble it.
+		local a0 = Instance.new("Attachment")
+		a0.Position = Vector3.new(0, 0, 0.9)
+		a0.Parent = part
+		local a1 = Instance.new("Attachment")
+		a1.Position = Vector3.new(0, 0, -0.9)
+		a1.Parent = part
+		local trail = Instance.new("Trail")
+		trail.Attachment0 = a0
+		trail.Attachment1 = a1
+		trail.Color = ColorSequence.new(color)
+		trail.Transparency = NumberSequence.new(0.35, 1)
+		trail.Lifetime = 0.3
+		trail.MinLength = 0.05
+		trail.FaceCamera = true
+		trail.LightEmission = 0.6
+		trail.WidthScale = NumberSequence.new(1, 0.2)
+		trail.Parent = part
+	end
+	return part
+end
+
+-- Burst of sparks at a hit (arena-local x, y)
+local function sparks(origin: CFrame, x: number, y: number, color: Color3, amount: number)
+	local holder = newPart({
+		Name = "Sparks",
+		Size = Vector3.new(0.2, 0.2, 0.2),
+		Transparency = 1,
+		CFrame = origin * CFrame.new(x, y, 1),
+		Parent = folder,
+	})
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Color = ColorSequence.new(color)
+	emitter.LightEmission = 1
+	emitter.Size = NumberSequence.new(0.6, 0)
+	emitter.Lifetime = NumberRange.new(0.25, 0.5)
+	emitter.Speed = NumberRange.new(10, 22)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Drag = 4
+	emitter.Rate = 0
+	emitter.Parent = holder
+	emitter:Emit(amount)
+	task.delay(1, function()
+		holder:Destroy()
+	end)
 end
 
 local function tag(parent: Instance, text: string, color: Color3)
@@ -114,8 +168,9 @@ local function buildMatchVisual(m)
 	}
 	for side = 1, 2 do
 		local def = Config.Balls[m.balls[side]]
-		local part = makeBallPart(def, model)
+		local part = makeBallPart(def, model, true)
 		visual.balls[side] = part
+		visual.roll = visual.roll or { 0, 0 }
 		if side == m.mySide then
 			local hl = Instance.new("Highlight")
 			hl.FillTransparency = 1
@@ -254,6 +309,13 @@ local function onSnapshotEvents(snap)
 		if kind == "hit" and (side == 1 or side == 2) then
 			flashBall(visual, side)
 			damagePopup(origin, x, y, damage)
+			sparks(origin, x, y, Color3.fromRGB(255, 200, 80), if damage >= 10 then 24 else 12)
+			local m = State.match
+			if m and side == m.mySide then
+				CameraController.Shake(if damage >= 10 then 0.8 else 0.4)
+			end
+		elseif kind == "bump" then
+			sparks(origin, x, y, Color3.fromRGB(200, 220, 255), 8)
 		elseif kind == "shot" and visual.guns[side] then
 			local gun = visual.guns[side]
 			gun.flashUntil = os.clock() + 0.08
@@ -297,7 +359,18 @@ local function renderMatch()
 	for side = 1, 2 do
 		local pos = positions[side]
 		local part = visual.balls[side]
-		local world = origin * CFrame.new(pos[1], pos[2], 0)
+		-- Roll the ball as it moves (purely visual)
+		local last = visual.lastPos[side]
+		if last then
+			local dx = pos[1] - last[1]
+			local dy = pos[2] - last[2]
+			local dist = math.sqrt(dx * dx + dy * dy)
+			if dist > 0 and dist < 5 then
+				visual.roll[side] -= dist / Config.Combat.BallRadius * (if dx >= 0 then 1 else -1)
+			end
+		end
+		visual.lastPos[side] = { pos[1], pos[2] }
+		local world = origin * CFrame.new(pos[1], pos[2], 0) * CFrame.Angles(0, 0, visual.roll[side])
 		part.CFrame = world
 		local def = Config.Balls[m.balls[side]]
 		part.Color = if now < visual.flashUntil[side] then Color3.fromRGB(255, 70, 70) else ballColor(def)
@@ -360,6 +433,11 @@ local function renderMatch()
 					Material = Enum.Material.Neon,
 					Parent = visual.model,
 				})
+				local glow = Instance.new("PointLight")
+				glow.Color = Color3.fromRGB(255, 220, 90)
+				glow.Range = 5
+				glow.Brightness = 2
+				glow.Parent = part
 				visual.projectiles[id] = part
 			end
 			part.CFrame = origin * CFrame.new(x, y, 0)

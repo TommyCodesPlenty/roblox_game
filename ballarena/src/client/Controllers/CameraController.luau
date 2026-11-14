@@ -26,6 +26,8 @@ local TOP_RESERVED = 0.16 -- fraction of the screen used by the HUD
 local BOTTOM_RESERVED = 0.06
 
 local active = false
+local shakeUntil = 0
+local shakeStrength = 0
 local savedFov: number? = nil
 
 local function getControls()
@@ -73,7 +75,19 @@ local function apply()
 	end
 	camera.CameraType = Enum.CameraType.Scriptable
 	camera.FieldOfView = FOV
-	camera.CFrame = CameraController.ComputeCFrame(origin, camera.ViewportSize)
+	local cf = CameraController.ComputeCFrame(origin, camera.ViewportSize)
+	local now = os.clock()
+	if now < shakeUntil then
+		local k = (shakeUntil - now) / 0.25 * shakeStrength
+		cf = cf * CFrame.new((math.random() - 0.5) * k, (math.random() - 0.5) * k, 0)
+	end
+	camera.CFrame = cf
+end
+
+-- Small screen shake when your ball takes a hit
+function CameraController.Shake(strength: number)
+	shakeStrength = math.max(strength, if os.clock() < shakeUntil then shakeStrength else 0)
+	shakeUntil = os.clock() + 0.25
 end
 
 local function enter()
