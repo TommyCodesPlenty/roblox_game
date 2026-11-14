@@ -364,6 +364,11 @@ local function myPadStatus(): string
 						local left = math.max(0, math.ceil(endsAt - State.Now()))
 						return `Arena {arenaId}: vs {other or "?"}. Starting in {left}... (step off to cancel)`
 					end
+					local practiceAt = model:GetAttribute("PracticeAt")
+					if practiceAt then
+						local left = math.max(0, math.ceil(practiceAt - State.Now()))
+						return `Arena {arenaId}: waiting for an opponent... practice bot joins in {left}s`
+					end
 					return `Arena {arenaId}: waiting for an opponent on the other pad...`
 				end
 			end

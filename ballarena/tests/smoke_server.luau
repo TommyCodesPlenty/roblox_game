@@ -257,6 +257,38 @@ end
 check(#unexpected == 0, "no script errors or warnings: " .. table.concat(unexpected, " | "))
 
 ---------------------------------------------------------------------------
+print("Practice bot")
+world.moveTo(E, padWorldPos(world, 4, 1))
+advance(world, 0.5)
+check(arenaModel(world, 4):GetAttribute("PracticeAt") ~= nil, "lone player sees a practice bot coming")
+advance(world, 6.5)
+local eState = world.lastState(E)
+check(eState and eState.phase == "Selection" and eState.names[2] == "Practice Bot", "bot match started")
+local botGuard = 0
+while botGuard < 1200 do
+	botGuard += 1
+	autoplay(world, { E })
+	advance(world, 0.5)
+	task.wait(0.01)
+	local s = world.lastState(E)
+	if s.type == "MatchEnded" then
+		break
+	end
+end
+local eTotal = (E:GetAttribute("Wins") or 0)
+	+ (E:GetAttribute("Losses") or 0)
+	+ (E:GetAttribute("Draws") or 0)
+check(eTotal == 1, "bot match finished and recorded the player's result")
+check(arenaModel(world, 4):GetAttribute("State") == "Open", "arena reopened after bot match")
+local botWarnings = {}
+for _, w in world.warnings do
+	if not string.find(w, "DataStores unavailable", 1, true) then
+		table.insert(botWarnings, w)
+	end
+end
+check(#botWarnings == 0, "no errors in bot match: " .. table.concat(botWarnings, " | "))
+
+---------------------------------------------------------------------------
 print("Persistence")
 local store = Harness.fakeDataStore()
 store.data["u_201"] =

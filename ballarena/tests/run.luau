@@ -821,6 +821,49 @@ test("disconnect while reserved releases the pad", function()
 	eq(lobby:GetArena(4).state, "Open")
 end)
 
+test("practice bot joins a player waiting alone, cancels if they step off", function()
+	local clock = { t = 0 }
+	local started = {}
+	local lobby = Lobby.new({
+		now = function()
+			return clock.t
+		end,
+		readyCountdown = 3,
+		arenaCount = 10,
+		practiceWait = 6,
+		makeBot = function()
+			return { Name = "Bot", IsBot = true }
+		end,
+		startMatch = function(id, a, b)
+			table.insert(started, { id = id, a = a, b = b })
+		end,
+		onChanged = function() end,
+	})
+	local p = makePlayer("Solo", 1)
+	lobby:Update({ [p] = { arenaId = 2, pad = 2 } })
+	eq(lobby:GetArena(2).practiceAt, 6)
+	clock.t = 4
+	lobby:Update({})
+	eq(lobby:GetArena(2).practiceAt, nil, "stepping off cancels")
+	lobby:Update({ [p] = { arenaId = 2, pad = 2 } })
+	clock.t = 9.9
+	lobby:Update({ [p] = { arenaId = 2, pad = 2 } })
+	eq(#started, 0)
+	clock.t = 10.1
+	lobby:Update({ [p] = { arenaId = 2, pad = 2 } })
+	eq(#started, 1)
+	eq(started[1].b, p, "player keeps their side (right)")
+	truthy(started[1].a.IsBot, "bot takes the empty side")
+	-- A second real player arriving in time gets a normal countdown instead
+	local q, r = makePlayer("Q", 2), makePlayer("R", 3)
+	clock.t = 20
+	lobby:Update({ [q] = { arenaId = 3, pad = 1 } })
+	clock.t = 22
+	lobby:Update({ [q] = { arenaId = 3, pad = 1 }, [r] = { arenaId = 3, pad = 2 } })
+	eq(lobby:GetArena(3).state, "Countdown")
+	eq(lobby:GetArena(3).practiceAt, nil)
+end)
+
 print(`\n{passed} passed, {failed} failed`)
 if failed > 0 then
 	error("tests failed")

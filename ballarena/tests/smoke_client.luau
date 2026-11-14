@@ -153,15 +153,13 @@ task.wait()
 local r = requests[#requests]
 check(r and r[1] == "Select" and r[4] == "Default", "clicking a card sends the selection")
 
-send(
-	state({
-		phase = "Aiming",
-		endsAt = world.clock + 8,
-		balls = { "Default", "Gun" },
-		myAim = { 1, 0 },
-		lockedIn = { true, true },
-	})
-)
+send(state({
+	phase = "Aiming",
+	endsAt = world.clock + 8,
+	balls = { "Default", "Gun" },
+	myAim = { 1, 0 },
+	lockedIn = { true, true },
+}))
 check(not ui.Selection.Visible, "cards hidden while aiming")
 local aimGui = me.PlayerGui.BallArenaAim
 check(aimGui.Enabled, "aim controls shown")
@@ -172,14 +170,12 @@ task.wait()
 r = requests[#requests]
 check(r and r[1] == "Aim" and type(r[4]) == "number", "confirm sends the aim")
 
-send(
-	state({
-		phase = "Launch",
-		endsAt = world.clock + 3,
-		balls = { "Default", "Gun" },
-		aimConfirmed = { true, true },
-	})
-)
+send(state({
+	phase = "Launch",
+	endsAt = world.clock + 3,
+	balls = { "Default", "Gun" },
+	aimConfirmed = { true, true },
+}))
 check(ui.BigText.Visible and ui.BigText.Text == "3", "launch countdown 3")
 local visuals = camera:FindFirstChild("BallArenaVisuals")
 check(visuals ~= nil and #visuals:GetChildren() > 0, "balls rendered")

@@ -9,8 +9,12 @@
 	  * cancels the countdown if either leaves,
 	  * calls deps.startMatch when the countdown completes and marks the arena busy.
 
+	Practice bot: if one player stands alone on an arena's pads for `practiceWait`
+	seconds (and deps.makeBot is set), a bot takes the empty side and the match starts.
+
 	deps = { now = () -> number, readyCountdown = number, arenaCount = number,
-	         startMatch = (arenaId, playerLeft, playerRight), onChanged = (arenaId) }
+	         startMatch = (arenaId, playerLeft, playerRight), onChanged = (arenaId),
+	         practiceWait = number?, makeBot = (() -> bot)? }
 ]]
 
 local Lobby = {}
@@ -26,6 +30,7 @@ function Lobby.new(deps)
 			state = "Open", -- Open | Countdown | InMatch
 			pads = { nil, nil }, -- occupant players
 			countdownEndsAt = nil,
+			practiceAt = nil, -- when a practice bot will join (one player waiting alone)
 		}
 	end
 	self.reservations = {} -- [player] = { arenaId, pad }
@@ -86,24 +91,50 @@ function Lobby:Update(presence)
 			if ready and arena.state == "Open" then
 				arena.state = "Countdown"
 				arena.countdownEndsAt = now + self.deps.readyCountdown
+				arena.practiceAt = nil -- a real opponent arrived
 				self.deps.onChanged(arena.id)
 			elseif not ready and arena.state == "Countdown" then
 				arena.state = "Open"
 				arena.countdownEndsAt = nil
 				self.deps.onChanged(arena.id)
 			elseif ready and arena.state == "Countdown" and now >= arena.countdownEndsAt then
-				arena.state = "InMatch"
-				arena.countdownEndsAt = nil
-				arena.pads = { nil, nil }
-				self.reservations[a] = nil
-				self.reservations[b] = nil
-				self.inMatch[a] = arena.id
-				self.inMatch[b] = arena.id
-				self.deps.onChanged(arena.id)
-				self.deps.startMatch(arena.id, a, b)
+				self:_begin(arena, a, b)
+			end
+			-- Practice bot for a player waiting alone
+			if arena.state == "Open" then
+				local alone = (a ~= nil) ~= (b ~= nil)
+				if not alone or not self.deps.makeBot then
+					if arena.practiceAt then
+						arena.practiceAt = nil
+						self.deps.onChanged(arena.id)
+					end
+				elseif not arena.practiceAt then
+					arena.practiceAt = now + (self.deps.practiceWait or 6)
+					self.deps.onChanged(arena.id)
+				elseif now >= arena.practiceAt then
+					local bot = self.deps.makeBot()
+					if a then
+						self:_begin(arena, a, bot)
+					else
+						self:_begin(arena, bot, b)
+					end
+				end
 			end
 		end
 	end
+end
+
+function Lobby:_begin(arena, a, b)
+	arena.state = "InMatch"
+	arena.countdownEndsAt = nil
+	arena.practiceAt = nil
+	arena.pads = { nil, nil }
+	self.reservations[a] = nil
+	self.reservations[b] = nil
+	self.inMatch[a] = arena.id
+	self.inMatch[b] = arena.id
+	self.deps.onChanged(arena.id)
+	self.deps.startMatch(arena.id, a, b)
 end
 
 -- Player left the game (or must be removed): drop any reservation.
@@ -123,6 +154,7 @@ function Lobby:MatchEnded(arenaId: number, players)
 	arena.state = "Open"
 	arena.pads = { nil, nil }
 	arena.countdownEndsAt = nil
+	arena.practiceAt = nil
 	self.deps.onChanged(arenaId)
 end
 

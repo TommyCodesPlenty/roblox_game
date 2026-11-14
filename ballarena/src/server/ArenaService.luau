@@ -94,6 +94,7 @@ local function refreshArenaVisuals(arenaId: number)
 
 	model:SetAttribute("State", state.state)
 	model:SetAttribute("CountdownEndsAt", state.countdownEndsAt)
+	model:SetAttribute("PracticeAt", state.practiceAt)
 
 	local text
 	if state.state == "Countdown" then
@@ -107,6 +108,8 @@ local function refreshArenaVisuals(arenaId: number)
 		end
 	elseif state.state == "InMatch" then
 		text = "In match"
+	elseif state.practiceAt then
+		text = "Waiting... a practice bot will join"
 	else
 		text = "Open: stand on a pad"
 	end
@@ -173,6 +176,47 @@ local function onMatchEnded(match)
 	refreshArenaVisuals(match.arenaId)
 end
 
+---------------------------------------------------------------------------
+-- Practice bot (a fake player the server plays for)
+---------------------------------------------------------------------------
+
+local function makeBot()
+	return { Name = "PracticeBot", DisplayName = "Practice Bot", UserId = 0, IsBot = true }
+end
+
+local function isBot(player): boolean
+	return type(player) == "table" and player.IsBot == true
+end
+
+-- Reacts to the state the match would have sent to a real client.
+local function botThink(match, bot, message)
+	if type(message) ~= "table" or message.type ~= "State" then
+		return
+	end
+	local key = `{message.matchId}:{message.round}:{message.phase}`
+	if bot.lastKey == key then
+		return
+	end
+	bot.lastKey = key
+	local practice = Config.Practice
+	local delay = practice.ThinkMin + rng:NextNumber() * (practice.ThinkMax - practice.ThinkMin)
+	if message.phase == "Selection" and message.offers and #message.offers > 0 then
+		local pick = message.offers[rng:NextInteger(1, #message.offers)]
+		task.delay(delay, function()
+			match:HandleSelect(bot, message.matchId, message.round, pick)
+		end)
+	elseif message.phase == "Aiming" then
+		local starts = Config.Combat.StartPositions
+		local me, them = starts[message.mySide], starts[3 - message.mySide]
+		local angle = math.atan2(them.y - me.y, them.x - me.x)
+		local spread = math.rad(practice.AimSpreadDegrees)
+		angle += (rng:NextNumber() * 2 - 1) * spread
+		task.delay(math.min(delay, Config.Timing.Aiming - 1), function()
+			match:HandleAim(bot, message.matchId, message.round, math.cos(angle), math.sin(angle))
+		end)
+	end
+end
+
 local function startMatch(arenaId: number, playerA: Player, playerB: Player)
 	local match
 	match = Match.new(arenaId, playerA, playerB, {
@@ -185,7 +229,9 @@ local function startMatch(arenaId: number, playerA: Player, playerB: Player)
 		modules = { CombatSim = CombatSim, Sampling = Sampling, MatchRules = MatchRules },
 		getOwnedBalls = DataService.GetOwnedBalls,
 		send = function(player, message)
-			if player.Parent == Players then
+			if isBot(player) then
+				botThink(match, player, message)
+			elseif player.Parent == Players then
 				Net.MatchState:FireClient(player, message)
 			end
 			if message and message.type == "State" then
@@ -195,9 +241,15 @@ local function startMatch(arenaId: number, playerA: Player, playerB: Player)
 		end,
 		recordResult = DataService.RecordResult,
 		lockPlayer = function(player, side)
+			if isBot(player) then
+				return
+			end
 			CharacterLock.Lock(player, viewingCFrame(arenaId, side))
 		end,
 		unlockPlayer = function(player, side)
+			if isBot(player) then
+				return
+			end
 			CharacterLock.Unlock(player, exitCFrame(arenaId, side))
 		end,
 		onEnded = onMatchEnded,
@@ -233,7 +285,7 @@ local function sendSnapshot(match, serverTime: number)
 		snap.e = compact
 	end
 	for side = 1, 2 do
-		if match.present[side] then
+		if match.present[side] and not isBot(match.players[side]) then
 			Net.Snapshot:FireClient(match.players[side], snap)
 		end
 	end
@@ -354,6 +406,8 @@ function ArenaService.Init()
 			return Workspace:GetServerTimeNow()
 		end,
 		readyCountdown = Config.Timing.ReadyCountdown,
+		practiceWait = Config.Practice.WaitSeconds,
+		makeBot = if Config.Practice.Enabled then makeBot else nil,
 		arenaCount = Config.Layout.ArenaCount,
 		startMatch = startMatch,
 		onChanged = function(arenaId)
