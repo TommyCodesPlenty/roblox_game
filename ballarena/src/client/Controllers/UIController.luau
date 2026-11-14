@@ -379,6 +379,9 @@ end
 
 local function currentHealth(m)
 	local health, maxHealth = {}, {}
+	if not m.balls then
+		return health, maxHealth -- still secret during selection
+	end
 	for side = 1, 2 do
 		local def = Config.Balls[m.balls[side]]
 		health[side] = def.maxHealth

@@ -267,7 +267,11 @@ function Harness.newWorld(opts)
 			UDim = roblox.UDim,
 			UDim2 = roblox.UDim2,
 			Enum = roblox.Enum,
-			TweenInfo = { new = function() return {} end },
+			TweenInfo = {
+				new = function()
+					return {}
+				end,
+			},
 			Random = Random,
 			task = task,
 			warn = function(...)
@@ -289,7 +293,8 @@ function Harness.newWorld(opts)
 	end
 
 	function world.require(moduleScript)
-		local cached = cache[moduleScript]
+		local cacheKey = moduleScript:GetFullName()
+		local cached = cache[cacheKey]
 		if cached ~= nil then
 			return cached
 		end
@@ -299,7 +304,7 @@ function Harness.newWorld(opts)
 			environment = env(moduleScript),
 		})
 		local result = fn()
-		cache[moduleScript] = result
+		cache[cacheKey] = result
 		return result
 	end
 
@@ -356,6 +361,11 @@ function Harness.newWorld(opts)
 			root.CFrame = roblox.CFrame.new(spawnAt or roblox.Vector3.new(0, 3, 10))
 			root.Parent = character
 			local humanoid = Instance.new("Humanoid")
+			humanoid.Health = 100
+			humanoid.WalkSpeed = 16
+			humanoid.JumpPower = 50
+			humanoid.JumpHeight = 7.2
+			humanoid.AutoRotate = true
 			humanoid.Parent = character
 			character.PrimaryPart = root
 			character.Parent = workspace
@@ -387,7 +397,10 @@ function Harness.newWorld(opts)
 	function world.received(player, remoteName)
 		local out = {}
 		for _, e in world.log do
-			if (e[1] == "toClient" and e[3] == player and e[2] == remoteName) or (e[1] == "toAll" and e[2] == remoteName) then
+			if
+				(e[1] == "toClient" and e[3] == player and e[2] == remoteName)
+				or (e[1] == "toAll" and e[2] == remoteName)
+			then
 				table.insert(out, e[4])
 			end
 		end

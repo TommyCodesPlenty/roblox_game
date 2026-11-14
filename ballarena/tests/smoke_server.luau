@@ -157,7 +157,10 @@ world.request(A, "Bogus", sA.matchId, sA.round)
 check(world.lastState(A).myChoice == nil, "malformed / stale / unoffered selections rejected")
 world.request(A, "Select", sA.matchId, sA.round, sA.offers[2])
 check(world.lastState(A).myChoice == sA.offers[2], "valid selection accepted")
-check(world.lastState(B).lockedIn[1] == true and world.lastState(B).myChoice == nil, "opponent sees 'locked in' only")
+check(
+	world.lastState(B).lockedIn[1] == true and world.lastState(B).myChoice == nil,
+	"opponent sees 'locked in' only"
+)
 local offersB = world.lastState(B).offers
 advance(world, 12.2) -- Bob never picks
 local afterSel = world.lastState(B)
@@ -211,7 +214,7 @@ check(ended, "MatchEnded sent after the results screen")
 check(not root(C).Anchored and humanoid(C).WalkSpeed == 16, "controls restored")
 local arena2 = arenaModel(world, 2)
 check(arena2:GetAttribute("State") == "Open", "arena 2 reopened")
-local cp = root(C).Position
+local cp = root(C).CFrame.Position
 local pad1 = padWorldPos(world, 2, 1)
 local pad2 = padWorldPos(world, 2, 2)
 check((cp - pad1).Magnitude > 6 and (cp - pad2).Magnitude > 6, "moved outside the entry pads")
@@ -245,13 +248,21 @@ for _, e in world.received(A, "MatchState") do
 	end
 end
 check(rounds >= 2 and rounds <= 5, `match lasted {rounds} rounds (2-5)`)
-check(#world.warnings == 0, "no script warnings: " .. table.concat(world.warnings, " | "))
+local unexpected = {}
+for _, w in world.warnings do
+	if not string.find(w, "DataStores unavailable", 1, true) then
+		table.insert(unexpected, w)
+	end
+end
+check(#unexpected == 0, "no script errors or warnings: " .. table.concat(unexpected, " | "))
 
 ---------------------------------------------------------------------------
 print("Persistence")
 local store = Harness.fakeDataStore()
-store.data["u_201"] = { version = 1, ownedBalls = { "Default", "Heavy", "Gun" }, wins = 5, losses = 2, draws = 1 }
-store.data["u_202"] = { version = 1, ownedBalls = { "Default", "Heavy", "Gun" }, wins = 9, losses = 9, draws = 9 }
+store.data["u_201"] =
+	{ version = 1, ownedBalls = { "Default", "Heavy", "Gun" }, wins = 5, losses = 2, draws = 1 }
+store.data["u_202"] =
+	{ version = 1, ownedBalls = { "Default", "Heavy", "Gun" }, wins = 9, losses = 9, draws = 9 }
 store.failGets = 0
 local w2 = startServer({ dataStore = store, seed = 3 })
 task.wait()

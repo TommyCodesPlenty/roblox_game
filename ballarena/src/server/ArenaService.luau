@@ -135,7 +135,7 @@ local function computePresence()
 		if not root or not humanoid or humanoid.Health <= 0 then
 			continue
 		end
-		local pos = root.Position
+		local pos = root.CFrame.Position
 		for arenaId, arena in arenas do
 			local lp = arena.origin:PointToObjectSpace(pos)
 			for padIndex, padPos in layout.PadPositions do
@@ -206,7 +206,12 @@ local function startMatch(arenaId: number, playerA: Player, playerB: Player)
 	matchByPlayer[playerA] = match
 	matchByPlayer[playerB] = match
 	SimScheduler.Add(match)
-	match:Start()
+	local ok, err = pcall(match.Start, match)
+	if not ok then
+		-- Never leave an arena stuck "in match": give everyone back their controls
+		warn(`[ArenaService] arena {arenaId} failed to start a match: {err}`)
+		match:End()
+	end
 	refreshArenaVisuals(arenaId)
 end
 
