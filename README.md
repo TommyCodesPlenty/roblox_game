@@ -111,14 +111,13 @@ When the code is ready for players: sync, test with **Play**, then **File → Pu
 2. Type your friend's GitHub username and send the invite. They accept it from their email or GitHub notifications.
 3. Your friend then follows section 1 on their own PC.
 
-### On Roblox (Team Create)
+### On Roblox (the game is owned by a Group)
 
-1. You must be friends on Roblox.
-2. In Studio with the game open, click **Collaborate** (Home tab, or File menu) to turn Team Create on.
-3. Open https://create.roblox.com → **Creations** → the game → **Collaboration** (or in Studio **Game Settings → Permissions**), add your friend and give them **Edit** access.
-4. Your friend opens the game from **Shared With Me** in Studio.
+The game lives in a Roblox **Group**, so access comes from group roles, not personal friend lists.
 
-Note: making a Roblox **Group** to own the game costs Robux. Adding your friend as a collaborator directly is free and enough for now. You can move to a group later.
+1. **Opening it:** in Studio go to **My Games** → **Group Games** (or the group's name) and open the game. Team Create is on for group games, so you both edit the same place. Connect Rojo in *that* window.
+2. **Giving your friend access:** the group owner opens https://create.roblox.com → switch to the group → the game → **Collaboration**, or the group's **Roles** settings, and gives your friend's role **Edit** access. Your friend must be in the group.
+3. **Publishing:** **File → Publish to Roblox** updates the group's game. Robux the game earns go to the group's funds.
 
 ---
 
