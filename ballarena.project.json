@@ -1,0 +1,27 @@
+{
+  "name": "ball-arena",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "BallArena": {
+        "$path": "ballarena/src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "BallArena": {
+        "$path": "ballarena/src/server"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "BallArena": {
+          "$path": "ballarena/src/client"
+        }
+      }
+    }
+  }
+}
