@@ -1,0 +1,14 @@
+[package]
+name = "tommycodesplenty/cast-into-the-sky"
+version = "0.1.0"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+
+# Shared packages: usable by server and client (ReplicatedStorage.Packages)
+[dependencies]
+Signal = "sleitnick/signal@^2.0"   # simple events between our own modules
+Trove = "sleitnick/trove@^1.1"     # cleans up connections/instances (FX, UI)
+
+# Server-only packages (ServerScriptService.ServerPackages)
+[server-dependencies]
+ProfileStore = "lm-loleris/profilestore@^1.0"   # player saving with session lock

@@ -1,0 +1,182 @@
+# Cast Into The Sky
+
+A Roblox game: throw a net into the sky, the higher it goes the rarer the catch.
+
+- Design doc (source of truth for every number): https://claude.ai/artifact/7Tz5FH7x5PrTWbt6YkFV96
+- Code lives here in Git and is synced into Roblox Studio with **Rojo**.
+- The map, models and UI art are built in Studio and saved by **Team Create**.
+
+Everything used here is free.
+
+---
+
+## 1. One-time setup on Windows
+
+You already have VS Code, the Rojo extension (by evaera), Git and GitHub Desktop.
+
+### 1.1 Install Rokit (installs our other tools for you)
+
+Rokit downloads the exact versions of Rojo, Wally, Selene and StyLua listed in `rokit.toml`, so you and your friend always use the same versions.
+
+1. Go to https://github.com/rojo-rbx/rokit/releases and download the newest file ending in `windows-x86_64.zip`.
+2. Unzip it. You get `rokit.exe`.
+3. In the unzipped folder, click the address bar, type `powershell` and press Enter.
+4. Run:
+   ```powershell
+   .\rokit.exe self-install
+   ```
+5. Close every terminal and VS Code window, so they see the new tool.
+
+### 1.2 Get the code
+
+1. Open **GitHub Desktop** → **File → Clone repository** → pick `roblox_game` → **Clone**.
+2. Click **Open in Visual Studio Code**.
+3. When VS Code asks "install recommended extensions?", click **Install**. That adds Luau language support, Selene (finds mistakes) and StyLua (formats code on save).
+
+### 1.3 Install tools and packages
+
+In VS Code open **Terminal → New Terminal** and run:
+
+```powershell
+rokit install
+wally install
+```
+
+- `rokit install` asks whether to trust each tool. Answer `y`.
+- `wally install` downloads the free code packages into `Packages/` and `ServerPackages/`. These folders are not saved in Git; run `wally install` again whenever `wally.toml` changes.
+
+Packages used (all free, from https://wally.run):
+
+| Package | Why |
+|---|---|
+| ProfileStore (loleris) | Saves player data safely with session locking (DataService) |
+| Signal (sleitnick) | Simple events between our own modules |
+| Trove (sleitnick) | Cleans up connections and effects so nothing leaks |
+
+### 1.4 Install the Rojo plugin in Studio
+
+1. In VS Code press `Ctrl+Shift+P`, type **Rojo: Open menu**, press Enter.
+2. Click **Install Roblox Studio plugin**. Restart Studio if it was open.
+
+---
+
+## 2. Syncing code into Studio
+
+Do this every time you work on code.
+
+1. In VS Code: `Ctrl+Shift+P` → **Rojo: Open menu** → click `default.project.json`. Rojo now runs and watches the files.
+2. In Roblox Studio open the game (from **My Games**, or the Team Create place).
+3. Go to the **Plugins** tab → **Rojo** → **Connect**.
+4. Press **Play**. The Output window should show:
+   ```
+   [Server] Cast Into The Sky server started with 13 modules
+   [Client] Cast Into The Sky client started with 11 modules
+   ```
+   If you see that, the setup works.
+
+Every time you save a file in VS Code, it appears in Studio within a second.
+
+### Where the code goes in Studio
+
+| Folder in this repo | Shows up in Studio as |
+|---|---|
+| `src/shared/` | `ReplicatedStorage.Shared` (Config, Remotes, Types) |
+| `src/server/` | `ServerScriptService.Server` (Main + Services) |
+| `src/client/` | `StarterPlayer.StarterPlayerScripts.Client` (Main + Controllers) |
+| `Packages/` | `ReplicatedStorage.Packages` |
+| `ServerPackages/` | `ServerScriptService.ServerPackages` |
+
+Anything outside those folders (Workspace, the catch models in `ReplicatedStorage.Catches`, Lighting, StarterGui) is **not** touched by Rojo. Build those in Studio.
+
+---
+
+## 3. Rojo + Team Create together
+
+Team Create lets you and your friend build the map in the same place at the same time. Rojo handles the scripts. They work together if you follow four rules:
+
+1. **Scripts: edit only in VS Code.** Never edit a script inside the Rojo folders above in Studio. The next sync overwrites it and your change is lost.
+2. **Map, models and UI art: build only in Studio.** Team Create saves them automatically. Put catch models in a `ReplicatedStorage.Catches` folder (outside `Shared`), so Rojo leaves them alone.
+3. **Pull before you connect.** In GitHub Desktop click **Fetch origin** → **Pull** before connecting Rojo. When you connect, your local files are pushed into the shared place for both of you, so you want the latest code.
+4. **One Rojo connection at a time.** If both of you connect with different code, you overwrite each other. Say "I'm syncing" in your chat, and disconnect when you're done.
+
+When the code is ready for players: sync, test with **Play**, then **File → Publish to Roblox**.
+
+---
+
+## 4. Adding your friend
+
+### On GitHub (code)
+
+1. Open the repo on github.com → **Settings** → **Collaborators** → **Add people**.
+2. Type your friend's GitHub username and send the invite. They accept it from their email or GitHub notifications.
+3. Your friend then follows section 1 on their own PC.
+
+### On Roblox (Team Create)
+
+1. You must be friends on Roblox.
+2. In Studio with the game open, click **Collaborate** (Home tab, or File menu) to turn Team Create on.
+3. Open https://create.roblox.com → **Creations** → the game → **Collaboration** (or in Studio **Game Settings → Permissions**), add your friend and give them **Edit** access.
+4. Your friend opens the game from **Shared With Me** in Studio.
+
+Note: making a Roblox **Group** to own the game costs Robux. Adding your friend as a collaborator directly is free and enough for now. You can move to a group later.
+
+---
+
+## 5. Day-to-day Git workflow (GitHub Desktop)
+
+1. **Fetch origin** → **Pull** to get your friend's changes.
+2. **Current branch → New branch** for each feature, e.g. `throw-meter`.
+3. Edit in VS Code, test in Studio.
+4. In GitHub Desktop, write a short summary and click **Commit**, then **Push origin**.
+5. Click **Create Pull Request**, have a look, and merge it on GitHub.
+
+---
+
+## 6. How the code is organised
+
+- `src/shared/Config/` holds **every number** in the game (layers, odds, prices, events). Tuning after a playtest means editing only these files.
+- `src/server/Services/` holds one module per server system (throw validation, rolls, saving, economy and so on). The server decides every result; the client only sends what the player pressed.
+- `src/client/Controllers/` holds input, UI and visual effects.
+- `Main.server.luau` and `Main.client.luau` load every module in their folder, call `Init()` on all of them, then `Start()`. To add a system, add a new module with `Init` and `Start`; nothing else to register.
+
+All modules are stubs for now. Each one's header says what it does and which section of the design doc describes it.
+
+| Server service | Does |
+|---|---|
+| ThrowService | Validates throws, Power to layer, net flight |
+| RollService | Rarity, size and mutation rolls with luck |
+| ReelService | Reel-in minigame for Rare+ catches |
+| DataService | ProfileStore saving, inventory, settings |
+| EconomyService | Passive income, cash, offline earnings |
+| IndexService | Index, Master Index, display case |
+| UpgradeService | Gym gear and nets |
+| RebirthService | Rebirth and Ascension |
+| EventService | Timed server events |
+| QuestService | Daily quests, streak, bounty board |
+| Social | Friend boost, invites, announcements |
+| MonetizationService | Gamepasses and dev products |
+| Analytics | Wrapper around Roblox AnalyticsService |
+
+| Client controller | Does |
+|---|---|
+| ThrowController | Charge meter, Perfect, release |
+| ReelController | Reel-in input and UI |
+| HUD, ShopUI, IndexUI | Screens |
+| OnboardingController | First 60 seconds |
+| CameraFX, RevealFX, UIFX, SkyGrade, SoundFX | Polish effects |
+
+### Checking code
+
+```powershell
+selene src      # finds mistakes
+stylua src      # formats everything (VS Code also does this on save)
+```
+
+---
+
+## Troubleshooting
+
+- **`rokit` / `wally` is not recognised:** close and reopen VS Code after installing Rokit.
+- **Rojo plugin says version mismatch:** run **Rojo: Open menu → Install Roblox Studio plugin** again, then restart Studio.
+- **`wally install` cannot find a package:** check the name and version on https://wally.run and fix `wally.toml`.
+- **Changes don't appear in Studio:** check the Rojo plugin says *Connected*, and that you saved the file.

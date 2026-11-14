@@ -1,0 +1,5 @@
+std = "roblox"
+
+[lints]
+# Stubs have unused parameters until they are filled in.
+unused_variable = "warn"
