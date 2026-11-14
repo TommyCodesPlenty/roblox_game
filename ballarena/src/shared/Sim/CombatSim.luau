@@ -6,7 +6,8 @@
 	world space only for drawing.
 
 	Rules it enforces:
-	  * No gravity. Both balls move at a constant speed and bounce off the 4 walls and each other.
+	  * No gravity. Both balls move at the same speed (rising slowly over the round, see
+	    Config.Combat.SpeedRampPerSecond) and bounce off the 4 walls and each other.
 	  * Walls never deal damage.
 	  * Impact damage happens once per collision encounter: the balls must separate (and a
 	    short per-pair cooldown must pass) before they can hit again.
@@ -289,7 +290,21 @@ function CombatSim:Step(dt: number)
 		end
 	end
 
-	-- 2. Move balls in substeps; check walls and ball-ball contact in each.
+	-- 2. Speed ramps up over the round (same for both balls); keep directions.
+	local combat = self.combat
+	if combat.SpeedRampPerSecond and combat.SpeedRampPerSecond > 0 then
+		local newSpeed =
+			math.min(combat.MaxSpeed or math.huge, combat.BallSpeed + combat.SpeedRampPerSecond * self.time)
+		if newSpeed ~= self.speed then
+			for _, ball in self.balls do
+				local mx, my = normalize(ball.vx, ball.vy)
+				ball.vx, ball.vy = mx * newSpeed, my * newSpeed
+			end
+			self.speed = newSpeed
+		end
+	end
+
+	-- 3. Move balls in substeps; check walls and ball-ball contact in each.
 	local maxMove = self.speed * dt
 	local substeps = math.max(1, math.ceil(maxMove / self.combat.MaxMovePerSubstep))
 	local subDt = dt / substeps
@@ -343,10 +358,10 @@ function CombatSim:Step(dt: number)
 		end
 	end
 
-	-- 3. Projectiles (swept, so they can't skip through a ball)
+	-- 4. Projectiles (swept, so they can't skip through a ball)
 	self:_stepProjectiles(dt, pendingDamage)
 
-	-- 4. Apply all damage from this step, THEN check for knockouts.
+	-- 5. Apply all damage from this step, THEN check for knockouts.
 	for side = 1, 2 do
 		local ball = self.balls[side]
 		ball.health = math.max(0, ball.health - pendingDamage[side])

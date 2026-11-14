@@ -43,6 +43,11 @@ local function newPart(props): Part
 	return p
 end
 
+local function sideColour(side: number): Color3
+	local c = Config.Sides.Colors[side]
+	return Color3.fromRGB(c[1], c[2], c[3])
+end
+
 local function ballColor(def): Color3
 	local c = def.visual.color
 	return Color3.fromRGB(c[1], c[2], c[3])
@@ -171,23 +176,32 @@ local function buildMatchVisual(m)
 		local part = makeBallPart(def, model, true)
 		visual.balls[side] = part
 		visual.roll = visual.roll or { 0, 0 }
+		-- Outline in the player's side colour (left = blue, right = red)
+		local sideColor = sideColour(side)
+		local hl = Instance.new("Highlight")
+		hl.FillColor = sideColor
+		hl.FillTransparency = 0.8
+		hl.OutlineColor = sideColor
+		hl.OutlineTransparency = 0
+		hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+		hl.Adornee = part
+		hl.Parent = part
 		if side == m.mySide then
-			local hl = Instance.new("Highlight")
-			hl.FillTransparency = 1
-			hl.OutlineColor = Color3.fromRGB(255, 230, 60)
-			hl.OutlineTransparency = 0
-			hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-			hl.Adornee = part
-			hl.Parent = part
-			tag(part, "YOU", Color3.fromRGB(255, 230, 60))
-		else
-			tag(part, m.names[side], Color3.fromRGB(255, 255, 255))
+			-- "YOU" marker on a separate, non-rotating anchor (shown before and at launch)
+			local marker = newPart({
+				Name = "YouMarker",
+				Size = Vector3.new(0.2, 0.2, 0.2),
+				Transparency = 1,
+				Parent = model,
+			})
+			visual.youGui = tag(marker, "▼ YOU", sideColor)
+			visual.youMarker = marker
 		end
 		if def.ability and def.ability.type == "Gun" then
 			local barrel = newPart({
 				Name = "GunBarrel",
 				Shape = Enum.PartType.Cylinder,
-				Size = Vector3.new(2.2, 0.9, 0.9),
+				Size = Vector3.new(3, 1.3, 1.3),
 				Color = Color3.fromRGB(45, 45, 50),
 				Material = Enum.Material.Metal,
 				Parent = model,
@@ -195,7 +209,7 @@ local function buildMatchVisual(m)
 			local ring = newPart({
 				Name = "ReloadRing",
 				Shape = Enum.PartType.Cylinder,
-				Size = Vector3.new(0.4, 1.4, 1.4),
+				Size = Vector3.new(0.5, 2, 2),
 				Color = Color3.fromRGB(255, 200, 60),
 				Material = Enum.Material.Neon,
 				Parent = model,
@@ -376,6 +390,14 @@ local function renderMatch()
 		part.Color = if now < visual.flashUntil[side] then Color3.fromRGB(255, 70, 70) else ballColor(def)
 	end
 
+	-- "YOU" marker: never rotates, shown while aiming, during the countdown and just after GO
+	if visual.youMarker then
+		local me = positions[m.mySide]
+		visual.youMarker.CFrame = origin * CFrame.new(me[1], me[2], 0)
+		local justLaunched = phase == "Combat" and (m.endsAt - State.Now()) > Config.Timing.Combat - 1.5
+		visual.youGui.Enabled = phase == "Aiming" or phase == "Launch" or justLaunched
+	end
+
 	-- Gun attachments point at the opponent; reload ring spins and slides back as it reloads
 	for side, gun in visual.guns do
 		local me, them = positions[side], positions[3 - side]
@@ -403,7 +425,7 @@ local function renderMatch()
 			* rot
 			* CFrame.Angles(gun.spin, 0, 0)
 		gun.ring.Transparency = if reloading then 0 else 0.4
-		local tip = barrelDist + 1.3
+		local tip = barrelDist + 1.7
 		gun.flash.CFrame = origin * CFrame.new(me[1] + dx * tip, me[2] + dy * tip, 0)
 		local flashing = now < gun.flashUntil
 		gun.flash.Transparency = if flashing then 0.1 else 1

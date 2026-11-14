@@ -104,10 +104,11 @@ test("starter stats match the spec", function()
 	eq(B.Gun.ability.damage, 5)
 	eq(B.Gun.ability.projectileSpeed, 55)
 	eq(B.Gun.ability.projectileLifetime, 3)
-	eq(Config.Combat.BallRadius, 2)
-	eq(Config.Combat.BallSpeed, 24)
-	eq(Config.Combat.FieldWidth, 70)
-	eq(Config.Combat.FieldHeight, 50)
+	-- Tuned up by Tomás on 2026-11-14 (was radius 2, speed 24, 70 x 50) for faster fights
+	eq(Config.Combat.BallRadius, 4)
+	eq(Config.Combat.BallSpeed, 32)
+	eq(Config.Combat.FieldWidth, 50)
+	eq(Config.Combat.FieldHeight, 36)
 end)
 
 test("Default vs Heavy head-on: both take damage in the same step, exactly once", function()
@@ -135,12 +136,14 @@ end)
 test("walls deal no damage and keep balls inside", function()
 	local sim = newSim("Default", "Default", { 0, 1 }, { 0, -1 })
 	-- Vertical paths at x=-22 and x=22 never meet; run 20 s of wall bounces
-	local hw, hh = 35 - 2, 25 - 2
+	local C = Config.Combat
+	local hw, hh = C.FieldWidth / 2 - C.BallRadius, C.FieldHeight / 2 - C.BallRadius
 	for _ = 1, 20 * 60 do
 		sim:Step(DT)
 		for _, ball in sim.balls do
 			truthy(math.abs(ball.x) <= hw + 1e-6 and math.abs(ball.y) <= hh + 1e-6, "ball left the field")
-			near(math.sqrt(ball.vx ^ 2 + ball.vy ^ 2), 24, 1e-6, "speed must stay 24")
+			local expected = math.min(C.MaxSpeed, C.BallSpeed + C.SpeedRampPerSecond * sim.time)
+			near(math.sqrt(ball.vx ^ 2 + ball.vy ^ 2), expected, 1e-6, "both balls share the ramped speed")
 		end
 	end
 	eq(sim.balls[1].health, 100)
@@ -335,12 +338,16 @@ test("long random fights stay inside the field and keep constant speed", functio
 				break
 			end
 			for _, ball in sim.balls do
-				if math.abs(ball.x) > 33 + 1e-6 or math.abs(ball.y) > 23 + 1e-6 then
+				local C = Config.Combat
+				if
+					math.abs(ball.x) > C.FieldWidth / 2 - C.BallRadius + 1e-6
+					or math.abs(ball.y) > C.FieldHeight / 2 - C.BallRadius + 1e-6
+				then
 					error(`trial {trial}: ball escaped at {ball.x},{ball.y}`)
 				end
 			end
 			local d = math.sqrt((sim.balls[1].x - sim.balls[2].x) ^ 2 + (sim.balls[1].y - sim.balls[2].y) ^ 2)
-			if d < 4 - 0.6 then
+			if d < Config.Combat.BallRadius * 2 - 0.6 then
 				error(`trial {trial}: balls passed through each other (dist {d})`)
 			end
 		end
@@ -548,7 +555,7 @@ test("aim validation and early advance into launch", function()
 	eq(h.last(h.a).myAim[2], 1, "Alice sees her own aim (normalised)")
 	m:HandleAim(h.b, m.id, 1, -1, 1)
 	eq(m.phase, "Launch")
-	near(m.sim.balls[1].vy, 24, 1e-9, "Alice launched straight up")
+	near(m.sim.balls[1].vy, Config.Combat.BallSpeed, 1e-9, "Alice launched straight up")
 	near(h.last(h.a).endsAt - h.clock.t, 3, 1e-9, "launch countdown 3 s")
 end)
 
@@ -560,8 +567,8 @@ test("unconfirmed aim times out to the default direction", function()
 	m:HandleSelect(h.b, m.id, 1, "Default")
 	h.advance(8.1)
 	eq(m.phase, "Launch")
-	near(m.sim.balls[1].vx, 24, 1e-9)
-	near(m.sim.balls[2].vx, -24, 1e-9)
+	near(m.sim.balls[1].vx, Config.Combat.BallSpeed, 1e-9)
+	near(m.sim.balls[2].vx, -Config.Combat.BallSpeed, 1e-9)
 end)
 
 test("full match: rounds advance, results recorded once, arena reopens", function()

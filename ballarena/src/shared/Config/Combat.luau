@@ -5,16 +5,19 @@
 ]]
 
 return table.freeze({
-	BallRadius = 2,
-	BallSpeed = 24, -- studs per second, constant (balls never slow down)
+	BallRadius = 4,
+	BallSpeed = 32, -- studs per second at the start of a round (balls never slow down)
+	-- Rounds get faster the longer they last, so fights never drag
+	SpeedRampPerSecond = 1.2, -- studs/s added every second
+	MaxSpeed = 56,
 
-	FieldWidth = 70,
-	FieldHeight = 50,
+	FieldWidth = 50,
+	FieldHeight = 36,
 
 	-- Where each side's ball starts (arena-local X/Y). Left = side 1, right = side 2.
 	StartPositions = table.freeze({
-		table.freeze({ x = -22, y = 0 }),
-		table.freeze({ x = 22, y = 0 }),
+		table.freeze({ x = -14, y = 0 }),
+		table.freeze({ x = 14, y = 0 }),
 	}),
 
 	FixedStep = 1 / 60, -- simulation step (seconds)

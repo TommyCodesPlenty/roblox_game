@@ -31,6 +31,7 @@ local GREEN = Color3.fromRGB(70, 220, 120)
 local RED = Color3.fromRGB(240, 80, 80)
 
 local ui = {}
+local INTRO_SECONDS = 2.6
 local selectedFor = nil -- "matchId:round" -> ballId picked locally (waiting for server)
 
 ---------------------------------------------------------------------------
@@ -145,28 +146,98 @@ local function buildLobby(parent)
 	ui.lobby = frame
 end
 
+local function sideColour(side: number): Color3
+	local c = Config.Sides.Colors[side]
+	return Color3.fromRGB(c[1], c[2], c[3])
+end
+
+-- Player headshots (cached). Bots and test players (UserId <= 0) get a placeholder.
+local thumbCache = {}
+local function setAvatar(image: ImageLabel, fallback: TextLabel, userId: number)
+	if userId <= 0 then
+		image.Image = ""
+		fallback.Visible = true
+		return
+	end
+	fallback.Visible = false
+	if thumbCache[userId] then
+		image.Image = thumbCache[userId]
+		return
+	end
+	task.spawn(function()
+		local ok, content = pcall(function()
+			return Players:GetUserThumbnailAsync(
+				userId,
+				Enum.ThumbnailType.HeadShot,
+				Enum.ThumbnailSize.Size150x150
+			)
+		end)
+		if ok and content then
+			thumbCache[userId] = content
+			image.Image = content
+		else
+			fallback.Visible = true
+		end
+	end)
+end
+
+local function avatarFrame(parent, size: UDim2, position: UDim2, anchor: Vector2, side: number)
+	local holder = make("Frame", {
+		Name = "Avatar",
+		AnchorPoint = anchor,
+		Position = position,
+		Size = size,
+		BackgroundColor3 = Color3.fromRGB(30, 32, 48),
+		Parent = parent,
+	}, {
+		corner(0.5),
+		make("UIAspectRatioConstraint", { AspectRatio = 1 }),
+		make("UIStroke", { Color = sideColour(side), Thickness = 3 }),
+	})
+	local image = make("ImageLabel", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Image = "",
+		Parent = holder,
+	}, { corner(0.5) })
+	local fallback =
+		text({ Size = UDim2.fromScale(1, 1), Text = "BOT", MaxText = 30, Visible = false, Parent = holder })
+	return holder, image, fallback
+end
+
 local function buildPlayerPanel(parent, side: number)
 	local isLeft = side == 1
+	local color = sideColour(side)
 	local frame = make("Frame", {
 		Name = `Player{side}`,
 		AnchorPoint = Vector2.new(isLeft and 0 or 1, 0),
 		Position = UDim2.new(isLeft and 0 or 1, 0, 0, 0),
-		Size = UDim2.new(0.36, 0, 1, 0),
+		Size = UDim2.new(0.38, 0, 1, 0),
 		BackgroundColor3 = PANEL,
-		BackgroundTransparency = 0.2,
+		BackgroundTransparency = 0.15,
 		Parent = parent,
-	}, { corner(0.15), stroke(), gradient() })
+	}, { corner(0.15), stroke(color, 3), gradient() })
+	-- Headshot on the outer edge, in the side colour
+	local _, avatar, fallback = avatarFrame(
+		frame,
+		UDim2.fromScale(0.9, 0.86),
+		UDim2.new(isLeft and 0 or 1, isLeft and 6 or -6, 0.5, 0),
+		Vector2.new(isLeft and 0 or 1, 0.5),
+		side
+	)
 	local align = isLeft and Enum.TextXAlignment.Left or Enum.TextXAlignment.Right
+	local textX = isLeft and 0.3 or 0.02
 	local name = text({
-		Size = UDim2.new(1, -16, 0.34, 0),
-		Position = UDim2.new(0, 8, 0.04, 0),
+		Size = UDim2.fromScale(0.68, 0.34),
+		Position = UDim2.fromScale(textX, 0.04),
 		TextXAlignment = align,
+		TextColor3 = color,
 		MaxText = 22,
 		Parent = frame,
 	})
 	local ball = text({
-		Size = UDim2.new(1, -16, 0.24, 0),
-		Position = UDim2.new(0, 8, 0.36, 0),
+		Size = UDim2.fromScale(0.68, 0.24),
+		Position = UDim2.fromScale(textX, 0.36),
 		TextXAlignment = align,
 		Font = Enum.Font.GothamBold,
 		TextColor3 = Color3.fromRGB(200, 200, 220),
@@ -174,8 +245,8 @@ local function buildPlayerPanel(parent, side: number)
 		Parent = frame,
 	})
 	local barBack = make("Frame", {
-		Size = UDim2.new(1, -16, 0.3, 0),
-		Position = UDim2.new(0, 8, 0.64, 0),
+		Size = UDim2.fromScale(0.66, 0.3),
+		Position = UDim2.fromScale(textX, 0.64),
 		BackgroundColor3 = Color3.fromRGB(50, 50, 60),
 		Parent = frame,
 	}, { corner(0.4) })
@@ -194,7 +265,85 @@ local function buildPlayerPanel(parent, side: number)
 		ZIndex = 3,
 		Parent = barBack,
 	})
-	return { frame = frame, name = name, ball = ball, fill = barFill, hp = hp }
+	return {
+		frame = frame,
+		name = name,
+		ball = ball,
+		fill = barFill,
+		hp = hp,
+		avatar = avatar,
+		fallback = fallback,
+	}
+end
+
+-- Full-screen "Alice VS Bob" intro shown at the start of every match
+local function buildIntro(parent)
+	local overlay = make("Frame", {
+		Name = "Intro",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.fromRGB(8, 10, 20),
+		BackgroundTransparency = 0.25,
+		Visible = false,
+		ZIndex = 20,
+		Parent = parent,
+	})
+	ui.introSides = {}
+	for side = 1, 2 do
+		local isLeft = side == 1
+		local holder = make("Frame", {
+			Name = `Side{side}`,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(isLeft and 0.27 or 0.73, 0.47),
+			Size = UDim2.fromScale(0.3, 0.6),
+			BackgroundTransparency = 1,
+			ZIndex = 21,
+			Parent = overlay,
+		})
+		local _, image, fallback = avatarFrame(
+			holder,
+			UDim2.fromScale(0.75, 0.75),
+			UDim2.fromScale(0.5, 0),
+			Vector2.new(0.5, 0),
+			side
+		)
+		local name = text({
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromScale(0.5, 0.8),
+			Size = UDim2.fromScale(1, 0.18),
+			TextColor3 = sideColour(side),
+			TextStrokeTransparency = 0,
+			MaxText = 44,
+			Parent = holder,
+		})
+		ui.introSides[side] = { holder = holder, image = image, fallback = fallback, name = name }
+	end
+	text({
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.45),
+		Size = UDim2.fromScale(0.16, 0.2),
+		Text = "VS",
+		TextColor3 = ACCENT,
+		TextStrokeTransparency = 0,
+		MaxText = 120,
+		Parent = overlay,
+	})
+	ui.intro = overlay
+	ui.introUntil = 0
+end
+
+local function playIntro(m)
+	for side = 1, 2 do
+		local s = ui.introSides[side]
+		s.name.Text = if side == m.mySide then `{m.names[side]} (you)` else m.names[side]
+		setAvatar(s.image, s.fallback, m.userIds[side] or 0)
+		-- Slide in from the screen edge
+		local target = UDim2.fromScale(side == 1 and 0.27 or 0.73, 0.47)
+		s.holder.Position = UDim2.fromScale(side == 1 and -0.2 or 1.2, 0.47)
+		TweenService:Create(s.holder, TweenInfo.new(0.45, Enum.EasingStyle.Back), { Position = target })
+			:Play()
+	end
+	ui.intro.Visible = true
+	ui.introUntil = os.clock() + INTRO_SECONDS
 end
 
 local function buildHud(parent)
@@ -450,7 +599,6 @@ local function updateHud(m)
 		local panel = ui.panels[side]
 		local name = m.names[side]
 		panel.name.Text = if side == m.mySide then `{name} (you)` else name
-		panel.name.TextColor3 = if side == m.mySide then ACCENT else WHITE
 		if m.balls then
 			panel.ball.Text = ballName(m.balls[side])
 			panel.ball.TextColor3 = ballColor(m.balls[side])
@@ -478,7 +626,7 @@ local function updateHud(m)
 end
 
 local function updateSelection(m)
-	local show = m.phase == "Selection"
+	local show = m.phase == "Selection" and os.clock() >= ui.introUntil
 	ui.selection.Visible = show
 	if not show then
 		return
@@ -564,6 +712,9 @@ end
 local function update()
 	local m = State.match
 	ui.lobby.Visible = m == nil
+	if not m then
+		ui.intro.Visible = false
+	end
 	ui.hud.Visible = m ~= nil
 	if not m then
 		ui.selection.Visible = false
@@ -573,9 +724,13 @@ local function update()
 		ui.lobbyStatus.Text = myPadStatus()
 		return
 	end
+	ui.intro.Visible = os.clock() < ui.introUntil
 	updateHud(m)
 	updateSelection(m)
 	updateBanner(m)
+	if ui.intro.Visible then
+		ui.banner.Visible = false
+	end
 end
 
 function UIController.Start()
@@ -591,9 +746,18 @@ function UIController.Start()
 	buildHud(screen)
 	buildBanner(screen)
 	buildSelection(screen)
-	State.OnChanged(function(new)
+	buildIntro(screen)
+	State.OnChanged(function(new, old)
 		if not new then
 			selectedFor = nil
+			ui.introUntil = 0
+			ui.intro.Visible = false
+		elseif not old or old.matchId ~= new.matchId then
+			-- New match: show who you're playing, and load both headshots for the HUD
+			for side = 1, 2 do
+				setAvatar(ui.panels[side].avatar, ui.panels[side].fallback, new.userIds[side] or 0)
+			end
+			playIntro(new)
 		end
 	end)
 	RunService.RenderStepped:Connect(update)

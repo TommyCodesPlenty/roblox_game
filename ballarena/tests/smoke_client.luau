@@ -144,6 +144,13 @@ local function state(extra)
 end
 
 send(state({ phase = "Selection", endsAt = world.clock + 12, offers = { "Gun", "Default", "Heavy" } }))
+check(ui.Intro.Visible, "VS intro shown at match start")
+check(not ui.Selection.Visible, "cards wait for the intro")
+task.wait(0.1)
+check(ui.Intro.Side2.Avatar.ImageLabel.Image ~= "", "opponent headshot loaded")
+task.wait(2.7) -- the intro lasts 2.6 real seconds
+frames(2)
+check(not ui.Intro.Visible, "intro hides itself")
 check(ui.HUD.Visible and not ui.Lobby.Visible, "match HUD replaces lobby UI")
 check(ui.Selection.Visible, "selection cards shown")
 check(ui.Selection.Card1.Visible and ui.Selection.Card3.Visible, "three cards")
@@ -180,6 +187,17 @@ send(state({
 check(ui.BigText.Visible and ui.BigText.Text == "3", "launch countdown 3")
 local visuals = camera:FindFirstChild("BallArenaVisuals")
 check(visuals ~= nil and #visuals:GetChildren() > 0, "balls rendered")
+local hasNameTag = false
+local highlights = 0
+for _, d in visuals:GetDescendants() do
+	if d:IsA("Highlight") then
+		highlights += 1
+	end
+	if d:IsA("TextLabel") and (d.Text == "Bob" or d.Text == "Alice") then
+		hasNameTag = true
+	end
+end
+check(highlights == 2 and not hasNameTag, "balls outlined in side colours, no name tags")
 
 send(state({ phase = "Combat", endsAt = world.clock + 60, balls = { "Default", "Gun" } }))
 for i = 1, 30 do

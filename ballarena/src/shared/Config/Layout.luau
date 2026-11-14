@@ -26,9 +26,10 @@ Layout.PadPositions = table.freeze({
 	Vector3.new(9, floorY, 30),
 })
 -- Where participants stand during a match: beside the screen, out of the way
+local besideField = Combat.FieldWidth / 2 + 8
 Layout.ViewingPositions = table.freeze({
-	Vector3.new(-42, floorY, 14),
-	Vector3.new(42, floorY, 14),
+	Vector3.new(-besideField, floorY, 14),
+	Vector3.new(besideField, floorY, 14),
 })
 -- Where participants are placed after a match: in the lobby, clear of the pads
 Layout.ExitPositions = table.freeze({

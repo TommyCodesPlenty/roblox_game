@@ -36,6 +36,7 @@ no map.
 | Gun Ball | First shot at 3 s, then one every 3 s, 5 damage each. Shots fly straight. |
 | Respawn | Press Esc → Reset Character mid-match. You stay in the match, and the camera comes back. |
 | Disconnect | Close one player window mid-match. The other wins by forfeit. |
+| Practice bot | Press Play alone and stand on a pad for 6 s. A bot joins. |
 | Simultaneous matches | Use 4 players (**Test → 4 Players**) on two arenas. |
 | Saving | Needs **Game Settings → Security → Enable Studio Access to API Services** on a *published* place. Without it, the lobby says "not saving this session" and the game still plays. |
 
@@ -47,7 +48,9 @@ CONFIRM. On mobile, drag the round "DRAG TO AIM" pad, then press CONFIRM.
 Change only the files in `ballarena/src/shared/Config/`:
 
 - `Balls.luau`: health, impact damage, Gun Ball shot timing, damage, speed and lifetime, colours.
-- `Combat.luau`: ball radius (2), speed (24), field size (70 × 50), hit cooldown, snapshot rates.
+- `Combat.luau`: ball radius (4), start speed (32) and how fast it ramps up, field size (50 × 36), hit cooldown, snapshot rates.
+- `Sides.luau`: the blue (left) and red (right) player colours.
+- `Practice.luau`: the practice bot (on/off, wait time, how well it aims).
 - `Timing.luau`: countdown, selection, aiming, launch, combat, result durations.
 - `Rules.luau`: wins needed (2), max rounds (5), cards offered (3).
 - `Inventory.luau`: which balls new players own.

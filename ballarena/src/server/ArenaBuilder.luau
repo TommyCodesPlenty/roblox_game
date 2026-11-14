@@ -26,8 +26,6 @@ local COLORS = {
 	PadOpen = Color3.fromRGB(70, 220, 120),
 	Floor = Color3.fromRGB(44, 48, 64),
 	FloorLine = Color3.fromRGB(90, 110, 255),
-	LeftTint = Color3.fromRGB(60, 140, 255),
-	RightTint = Color3.fromRGB(255, 90, 90),
 }
 
 -- Each arena gets its own accent colour (frame, number, sign) so they're easy to tell apart
@@ -208,12 +206,15 @@ function ArenaBuilder.BuildArena(root: Folder, index: number, origin: CFrame, co
 			Parent = model,
 		})
 	end
-	deco("LeftHalf", Vector3.new(W / 2, H, 0.05), at(-W / 4, 0, -2.47), COLORS.LeftTint, 0.88)
-	deco("RightHalf", Vector3.new(W / 2, H, 0.05), at(W / 4, 0, -2.47), COLORS.RightTint, 0.88)
-	for gx = -W / 2 + 7, W / 2 - 7, 7 do
+	local sideColors = config.Sides.Colors
+	local leftTint = Color3.fromRGB(sideColors[1][1], sideColors[1][2], sideColors[1][3])
+	local rightTint = Color3.fromRGB(sideColors[2][1], sideColors[2][2], sideColors[2][3])
+	deco("LeftHalf", Vector3.new(W / 2, H, 0.05), at(-W / 4, 0, -2.47), leftTint, 0.85)
+	deco("RightHalf", Vector3.new(W / 2, H, 0.05), at(W / 4, 0, -2.47), rightTint, 0.85)
+	for gx = -W / 2 + W / 8, W / 2 - W / 8 + 0.01, W / 8 do
 		deco("GridV", Vector3.new(0.15, H, 0.05), at(gx, 0, -2.44), COLORS.Grid, 0.2)
 	end
-	for gy = -H / 2 + 5, H / 2 - 5, 5 do
+	for gy = -H / 2 + H / 6, H / 2 - H / 6 + 0.01, H / 6 do
 		deco("GridH", Vector3.new(W, 0.15, 0.05), at(0, gy, -2.44), COLORS.Grid, 0.2)
 	end
 	deco("CentreLine", Vector3.new(0.4, H, 0.05), at(0, 0, -2.42), accentColor, 0.4, Enum.Material.Neon)

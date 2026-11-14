@@ -11,4 +11,5 @@ return table.freeze({
 	Inventory = require(script.Inventory),
 	Layout = require(script.Layout),
 	Practice = require(script.Practice),
+	Sides = require(script.Sides),
 })

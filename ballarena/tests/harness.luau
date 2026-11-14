@@ -155,6 +155,9 @@ function Harness.newWorld(opts)
 		PlayerRemoving = world.playerRemoving,
 		LocalPlayer = nil,
 	}
+	function Players:GetUserThumbnailAsync(userId)
+		return `rbxthumb://type=AvatarHeadShot&id={userId}&w=150&h=150`
+	end
 	function Players:GetPlayers()
 		local list = {}
 		for _, p in world.players do
