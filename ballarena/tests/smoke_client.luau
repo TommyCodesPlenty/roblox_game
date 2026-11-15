@@ -154,6 +154,7 @@ check(not ui.Intro.Visible, "intro hides itself")
 check(ui.HUD.Visible and not ui.Lobby.Visible, "match HUD replaces lobby UI")
 check(ui.Selection.Visible, "selection cards shown")
 check(ui.Selection.Card1.Visible and ui.Selection.Card3.Visible, "three cards")
+check(ui.Selection.Card1.Rarity.Text == "EPIC", "cards show the ball's rarity")
 check(camera.CameraType == roblox.Enum.CameraType.Scriptable, "fixed match camera")
 -- Click card 2
 guiSignal(ui.Selection.Card2, "Activated"):Fire()
@@ -233,6 +234,13 @@ send(state({
 	},
 }))
 check(ui.BigText.Text == "YOU WON THE ROUND", "round result shown")
+local loserHidden = false
+for _, d in visuals:GetDescendants() do
+	if d.Name == "Shell" and d.Parent.Name == "Gun" and d.Transparency == 1 then
+		loserHidden = true
+	end
+end
+check(loserHidden, "knocked-out ball bursts and disappears")
 
 send(state({
 	phase = "MatchResult",
@@ -242,6 +250,8 @@ send(state({
 	matchResult = { outcome = 1, reason = "rounds", score = { 2, 0 } },
 }))
 check(ui.BigText.Text == "VICTORY!", "match result shown")
+check(#ui.Confetti:GetChildren() > 0, "confetti on a match win")
+check(world.place:GetService("SoundService"):FindFirstChild("BallArenaSounds") ~= nil, "sound effects loaded")
 
 -- Lobby view of another arena
 world.remoteSignals.LobbySnapshot.OnClientEvent:Fire({ 7, 9, world.clock, 0, 0, 5, 5, 1, 0.5, "Heavy", "Gun" })

@@ -24,11 +24,21 @@ local UIController = {}
 local Config = State.Config
 local player = Players.LocalPlayer
 
-local WHITE = Color3.new(1, 1, 1)
-local PANEL = Color3.fromRGB(18, 20, 30)
-local ACCENT = Color3.fromRGB(255, 230, 60)
-local GREEN = Color3.fromRGB(70, 220, 120)
-local RED = Color3.fromRGB(240, 80, 80)
+local SoundController = require(script.Parent.SoundController)
+
+-- Colours come from Config/Theme.luau (the Neon Arcade palette)
+local function themed(name: string): Color3
+	local c = Config.Theme[name]
+	return Color3.fromRGB(c[1], c[2], c[3])
+end
+
+local WHITE = themed("Ink")
+local SOFT = themed("InkSoft")
+local PANEL = themed("Panel")
+local ACCENT = themed("Gold")
+local GREEN = themed("Green")
+local CYAN = themed("Cyan")
+local RED = Color3.fromRGB(255, 75, 95)
 
 local ui = {}
 local INTRO_SECONDS = 2.6
@@ -61,7 +71,7 @@ end
 local function stroke(color: Color3?, thickness: number?)
 	return make("UIStroke", {
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Color = color or Color3.fromRGB(90, 100, 160),
+		Color = color or CYAN,
 		Thickness = thickness or 2,
 		Transparency = 0.2,
 	})
@@ -69,7 +79,7 @@ end
 
 local function gradient()
 	return make("UIGradient", {
-		Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(190, 195, 215)),
+		Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 160, 215)),
 		Rotation = 90,
 	})
 end
@@ -100,8 +110,20 @@ local function ballColor(id: string): Color3
 	if not def then
 		return WHITE
 	end
-	local c = def.visual.color
+	-- The glow colour: shells are dark, so the accent is what identifies a ball
+	local c = def.visual.accent or def.visual.color
 	return Color3.fromRGB(c[1], c[2], c[3])
+end
+
+local function shellColor(id: string): Color3
+	local c = Config.Balls[id].visual.color
+	return Color3.fromRGB(c[1], c[2], c[3])
+end
+
+local function rarityOf(id: string)
+	local def = Config.Balls[id]
+	local r = Config.Rarity[def.rarity] or Config.Rarity.Common
+	return r.name, Color3.fromRGB(r.color[1], r.color[2], r.color[3])
 end
 
 local function ballName(id: string?): string
@@ -240,14 +262,14 @@ local function buildPlayerPanel(parent, side: number)
 		Position = UDim2.fromScale(textX, 0.36),
 		TextXAlignment = align,
 		Font = Enum.Font.GothamBold,
-		TextColor3 = Color3.fromRGB(200, 200, 220),
+		TextColor3 = SOFT,
 		MaxText = 16,
 		Parent = frame,
 	})
 	local barBack = make("Frame", {
 		Size = UDim2.fromScale(0.66, 0.3),
 		Position = UDim2.fromScale(textX, 0.64),
-		BackgroundColor3 = Color3.fromRGB(50, 50, 60),
+		BackgroundColor3 = themed("Void"),
 		Parent = frame,
 	}, { corner(0.4) })
 	local barFill = make("Frame", {
@@ -456,16 +478,40 @@ local function buildSelection(parent)
 			Transparency = 0.7,
 			Parent = card,
 		})
+		local rarity = text({
+			Name = "Rarity",
+			Position = UDim2.fromScale(0.05, 0.03),
+			Size = UDim2.fromScale(0.9, 0.07),
+			Font = Enum.Font.GothamBlack,
+			MaxText = 14,
+			Parent = card,
+		})
+		-- Ball icon: dark shell, glowing ring and core in the ball's colour
 		local swatch = make("Frame", {
+			Name = "Icon",
 			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.fromScale(0.5, 0.06),
-			Size = UDim2.fromScale(0.32, 0.32),
+			Position = UDim2.fromScale(0.5, 0.12),
+			Size = UDim2.fromScale(0.28, 0.28),
 			BackgroundColor3 = WHITE,
 			Parent = card,
 		}, { corner(0.5), make("UIAspectRatioConstraint", { AspectRatio = 1 }) })
+		local swatchRing = make("UIStroke", {
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+			Thickness = 3,
+			Color = WHITE,
+			Parent = swatch,
+		})
+		local swatchCore = make("Frame", {
+			Name = "Core",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(0.42, 0.42),
+			BackgroundColor3 = WHITE,
+			Parent = swatch,
+		}, { corner(0.5) })
 		local name = text({
-			Position = UDim2.fromScale(0.05, 0.4),
-			Size = UDim2.fromScale(0.9, 0.13),
+			Position = UDim2.fromScale(0.05, 0.42),
+			Size = UDim2.fromScale(0.9, 0.12),
 			MaxText = 26,
 			Parent = card,
 		})
@@ -473,7 +519,7 @@ local function buildSelection(parent)
 			Position = UDim2.fromScale(0.05, 0.54),
 			Size = UDim2.fromScale(0.9, 0.2),
 			Font = Enum.Font.GothamBold,
-			TextColor3 = Color3.fromRGB(210, 210, 230),
+			TextColor3 = WHITE,
 			MaxText = 18,
 			Parent = card,
 		})
@@ -481,7 +527,7 @@ local function buildSelection(parent)
 			Position = UDim2.fromScale(0.05, 0.76),
 			Size = UDim2.fromScale(0.9, 0.2),
 			Font = Enum.Font.GothamMedium,
-			TextColor3 = Color3.fromRGB(180, 180, 200),
+			TextColor3 = SOFT,
 			TextWrapped = true,
 			MaxText = 15,
 			Parent = card,
@@ -490,6 +536,9 @@ local function buildSelection(parent)
 			button = card,
 			stroke = cardStroke,
 			swatch = swatch,
+			swatchRing = swatchRing,
+			swatchCore = swatchCore,
+			rarity = rarity,
 			name = name,
 			stats = stats,
 			desc = desc,
@@ -513,6 +562,7 @@ local function buildSelection(parent)
 				return -- already sent a pick this round
 			end
 			selectedFor = { key = k, id = entry.id }
+			SoundController.Play("Click")
 			Net.Request:FireServer("Select", m.matchId, m.round, entry.id)
 		end)
 		ui.cards[i] = entry
@@ -610,7 +660,7 @@ local function updateHud(m)
 		else
 			local locked = m.lockedIn and m.lockedIn[side]
 			panel.ball.Text = if locked then "Ball locked in" else "Choosing a ball..."
-			panel.ball.TextColor3 = Color3.fromRGB(200, 200, 220)
+			panel.ball.TextColor3 = SOFT
 			panel.fill.Size = UDim2.fromScale(1, 1)
 			panel.fill.BackgroundColor3 = Color3.fromRGB(90, 90, 110)
 			panel.hp.Text = ""
@@ -641,7 +691,12 @@ local function updateSelection(m)
 		if id then
 			local def = Config.Balls[id]
 			card.name.Text = def.displayName
-			card.swatch.BackgroundColor3 = ballColor(id)
+			local rarityName, rarityColor = rarityOf(id)
+			card.rarity.Text = rarityName
+			card.rarity.TextColor3 = rarityColor
+			card.swatch.BackgroundColor3 = shellColor(id)
+			card.swatchRing.Color = ballColor(id)
+			card.swatchCore.BackgroundColor3 = ballColor(id)
 			local lines = { `Health {def.maxHealth}`, `Impact damage {def.impactDamage}` }
 			if def.ability and def.ability.type == "Gun" then
 				local a = def.ability
@@ -650,10 +705,44 @@ local function updateSelection(m)
 			card.stats.Text = table.concat(lines, "\n")
 			card.desc.Text = def.description
 			local isChosen = chosen == id
-			card.stroke.Color = if isChosen then GREEN else WHITE
-			card.stroke.Transparency = if isChosen then 0 else 0.7
+			card.stroke.Color = if isChosen then GREEN else rarityColor
+			card.stroke.Transparency = if isChosen then 0 else 0.25
 			card.button.BackgroundTransparency = if chosen and not isChosen then 0.6 else 0.1
 		end
+	end
+end
+
+-- Win celebration: coloured pieces rain down the screen once
+local function confetti()
+	local layer = ui.confetti
+	local colors = { CYAN, themed("Magenta"), ACCENT, GREEN, themed("Violet") }
+	local rng = Random.new()
+	for i = 1, 45 do
+		local x = rng:NextNumber(0.02, 0.98)
+		local size = rng:NextNumber(0.012, 0.024)
+		local piece = make("Frame", {
+			Name = "Piece",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(x, -0.05),
+			Size = UDim2.fromScale(size, size * 2.2),
+			SizeConstraint = Enum.SizeConstraint.RelativeXX,
+			BackgroundColor3 = colors[i % #colors + 1],
+			BorderSizePixel = 0,
+			Rotation = rng:NextNumber(0, 360),
+			Parent = layer,
+		}, { corner(0.2) })
+		local fall = rng:NextNumber(1.4, 2.6)
+		local tween =
+			TweenService:Create(piece, TweenInfo.new(fall, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				Position = UDim2.fromScale(x + rng:NextNumber(-0.08, 0.08), 1.1),
+				Rotation = piece.Rotation + rng:NextNumber(-360, 360),
+			})
+		task.delay(rng:NextNumber(0, 0.5), function()
+			tween:Play()
+		end)
+		task.delay(fall + 0.7, function()
+			piece:Destroy()
+		end)
 	end
 end
 
@@ -702,6 +791,20 @@ local function updateBanner(m)
 		-- Pop in whenever the big text changes (3, 2, 1, GO!, results)
 		ui.bigScale.Scale = 1.6
 		TweenService:Create(ui.bigScale, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		-- Sound and celebration to match
+		if phase == "Launch" then
+			SoundController.Play("Tick", 1 + (3 - math.clamp(secs, 1, 3)) * 0.15)
+		elseif phase == "Combat" then
+			SoundController.Play("Go")
+			SoundController.Play("Launch")
+		elseif phase == "MatchResult" and m.matchResult then
+			if m.matchResult.outcome == m.mySide then
+				SoundController.Play("Win")
+				confetti()
+			elseif m.matchResult.outcome ~= "draw" then
+				SoundController.Play("Lose")
+			end
+		end
 	end
 	ui.big.Text = big
 	ui.big.TextColor3 = bigColor
@@ -747,6 +850,14 @@ function UIController.Start()
 	buildBanner(screen)
 	buildSelection(screen)
 	buildIntro(screen)
+	ui.confetti = make("Frame", {
+		Name = "Confetti",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Active = false,
+		ZIndex = 20,
+		Parent = screen,
+	})
 	State.OnChanged(function(new, old)
 		if not new then
 			selectedFor = nil

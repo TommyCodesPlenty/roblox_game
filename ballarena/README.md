@@ -50,6 +50,9 @@ Change only the files in `ballarena/src/shared/Config/`:
 - `Balls.luau`: health, impact damage, Gun Ball shot timing, damage, speed and lifetime, colours.
 - `Combat.luau`: ball radius (4), start speed (32) and how fast it ramps up, field size (50 × 36), hit cooldown, snapshot rates.
 - `Sides.luau`: the blue (left) and red (right) player colours.
+- `Theme.luau`: the Neon Arcade colour palette used by the lobby, the arenas and the menus.
+- `Rarity.luau`: the rarity tiers (looks only: card colour, trail length, orbiting sparks).
+- `Sounds.luau`: which sound plays for each event, with volume and pitch.
 - `Practice.luau`: the practice bot (on/off, wait time, how well it aims).
 - `Timing.luau`: countdown, selection, aiming, launch, combat, result durations.
 - `Rules.luau`: wins needed (2), max rounds (5), cards offered (3).
@@ -59,7 +62,8 @@ Change only the files in `ballarena/src/shared/Config/`:
 ## Add a new ball
 
 1. Copy a block in `Config/Balls.luau` and give it a new `id` (for example `Spiky`), a name,
-   stats and a colour.
+   stats, a `rarity`, and its looks: `style` (which model), `color` (shell) and `accent` (glow).
+   For a new shape, add one function to `STYLES` in `client/Visuals/BallModels.luau`.
 2. Give it to players by adding the id to `Config/Inventory.luau` (`StarterBalls`). You can
    also grant it later with `DataService.GrantBall(player, "Spiky")`, which saves it.
 3. If it needs a special power, copy `Sim/Abilities/Gun.luau` to a new file (for example
@@ -81,7 +85,10 @@ Each round offers 3 random distinct balls.
 | `server/ArenaService.luau` | Builds arenas, checks pads by position, validates remotes, handles respawn and disconnect |
 | `server/SimScheduler.luau` | The single Heartbeat loop that steps every active match |
 | `server/DataService.luau` | Saves owned balls and W/L/D. A failed load gives temporary mode with no overwrites |
-| `client/Controllers/` | State, Camera, Aim, Render (interpolated visuals) and UI |
+| `server/ArenaBuilder.luau` | Builds the Neon Arcade lobby and arenas out of parts (no uploaded assets) |
+| `client/Controllers/` | State, Camera, Sound, Aim, Render (interpolated visuals) and UI |
+| `client/Visuals/BallModels.luau` | What each ball looks like (looks only, the collision circle is the same for all) |
+| `client/Visuals/Effects.luau` | Hit bursts, shock rings, knockouts and win effects |
 
 ## Automated checks (optional, free)
 

@@ -22,8 +22,11 @@ export type BallDef = {
 	maxHealth: number,
 	impactDamage: number, -- damage dealt to the opponent once per collision encounter
 	ability: AbilityDef?,
+	rarity: string, -- a key of Config.Rarity (looks only: cards and effects)
 	visual: {
-		color: { number }, -- RGB 0-255
+		style: string, -- which model BallModels builds: "Core", "Armor" or "Reactor"
+		color: { number }, -- shell colour, RGB 0-255
+		accent: { number }, -- glow colour: stripes, trail, sparks
 		material: string, -- name of an Enum.Material, e.g. "Metal"
 		reflectance: number,
 	},
@@ -37,10 +40,13 @@ local Balls: { [string]: BallDef } = {
 		maxHealth = 100,
 		impactDamage = 15,
 		ability = nil,
+		rarity = "Common",
 		visual = {
-			color = { 80, 170, 255 },
+			style = "Core",
+			color = { 22, 44, 110 },
+			accent = { 25, 224, 255 },
 			material = "SmoothPlastic",
-			reflectance = 0,
+			reflectance = 0.1,
 		},
 	},
 
@@ -51,10 +57,13 @@ local Balls: { [string]: BallDef } = {
 		maxHealth = 150,
 		impactDamage = 10,
 		ability = nil,
+		rarity = "Rare",
 		visual = {
-			color = { 150, 155, 165 },
+			style = "Armor",
+			color = { 58, 62, 82 },
+			accent = { 150, 110, 255 },
 			material = "Metal",
-			reflectance = 0.35,
+			reflectance = 0.3,
 		},
 	},
 
@@ -73,10 +82,13 @@ local Balls: { [string]: BallDef } = {
 			projectileLifetime = 3, -- seconds
 			projectileRadius = 0.4, -- studs
 		},
+		rarity = "Epic",
 		visual = {
-			color = { 255, 120, 60 },
+			style = "Reactor",
+			color = { 44, 24, 56 },
+			accent = { 255, 62, 165 },
 			material = "SmoothPlastic",
-			reflectance = 0,
+			reflectance = 0.15,
 		},
 	},
 }
