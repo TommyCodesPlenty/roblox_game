@@ -13,7 +13,7 @@ return {
 		Open = { id = "rbxasset://sounds/switch.wav", volume = 0.5, pitch = 1.3 },
 		Tick = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.5, pitch = 1 },
 		Go = { id = "rbxasset://sounds/electronicpingshort.wav", volume = 0.8, pitch = 1.6 },
-		Launch = { id = "rbxasset://sounds/swoosh.wav", volume = 0.7, pitch = 1.1 },
+		Launch = { id = "rbxasset://sounds/swordslash.wav", volume = 0.5, pitch = 1.3 },
 		Hit = { id = "rbxasset://sounds/bass.wav", volume = 0.8, pitch = 1.6 },
 		Bump = { id = "rbxasset://sounds/snap.mp3", volume = 0.35, pitch = 1 },
 		Shot = { id = "rbxasset://sounds/flashbulb.wav", volume = 0.4, pitch = 1.5 },
