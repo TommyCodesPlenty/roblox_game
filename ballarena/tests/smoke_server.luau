@@ -351,6 +351,19 @@ for _, child in lobbyModel.Showcase:GetChildren() do
 	end
 end
 check(showcase == 18, "showcase has a pedestal for all 18 balls")
+local plateUp = true
+for _, child in lobbyModel.Showcase:GetChildren() do
+	local anchor = child:FindFirstChild("PlateAnchor")
+	if anchor then
+		local up = child.CFrame:VectorToWorldSpace(anchor.Position)
+		if up.Y < 9 or math.abs(up.X) > 0.01 or child.Plate.Adornee ~= anchor then
+			plateUp = false
+		end
+	elseif child:GetAttribute("BallId") then
+		plateUp = false
+	end
+end
+check(plateUp, "ball name plates float above their pedestals, not on the floor")
 check(lobbyModel:FindFirstChild("StoreInteraction") == nil, "there is no store (balls come from dispensers)")
 for _, poolId in { "Normal", "Brainrot" } do
 	local machine = lobbyModel.Dispensers:FindFirstChild(poolId)

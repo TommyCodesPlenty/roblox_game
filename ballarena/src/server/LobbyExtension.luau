@@ -137,7 +137,13 @@ local function buildShowcase(model: Model)
 		local gui = Instance.new("BillboardGui")
 		gui.Name = "Plate"
 		gui.Size = UDim2.fromScale(9, 2.4)
-		gui.StudsOffsetWorldSpace = Vector3.new(0, 9.3, 0)
+		-- The pedestal is a cylinder lying on its side, so "up" is worked out in its own
+		-- space. (An offset on the gui itself would follow the cylinder and land on the floor.)
+		local anchor = Instance.new("Attachment")
+		anchor.Name = "PlateAnchor"
+		anchor.Position = base.CFrame:VectorToObjectSpace(Vector3.new(0, 9.3, 0))
+		anchor.Parent = base
+		gui.Adornee = anchor
 		gui.MaxDistance = 70
 		gui.LightInfluence = 0
 		gui.Parent = base
