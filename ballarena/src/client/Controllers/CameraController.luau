@@ -32,7 +32,10 @@ local savedFov: number? = nil
 
 local function getControls()
 	local ok, controls = pcall(function()
-		local playerModule = require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule"))
+		local scripts = player:FindFirstChild("PlayerScripts")
+		local module = scripts and scripts:FindFirstChild("PlayerModule")
+		if not module then return nil end
+		local playerModule = require(module)
 		return playerModule:GetControls()
 	end)
 	return ok and controls or nil
@@ -52,14 +55,14 @@ end
 -- Camera CFrame that fits the field for the current viewport. Exposed for AimController.
 function CameraController.ComputeCFrame(origin: CFrame, viewport: Vector2): CFrame
 	local combat = State.Config.Combat
-	local halfW = combat.FieldWidth / 2 + MARGIN
-	local halfH = combat.FieldHeight / 2 + MARGIN
+	local halfW = combat.FieldWidth / 2 + 16
+	local halfH = math.max(combat.FieldHeight / 2 + 10, math.abs(State.Config.Layout.FloorY) + 4)
 	local aspect = math.max(0.3, viewport.X / math.max(1, viewport.Y))
 	local tanHalf = math.tan(math.rad(FOV) / 2)
 	local usable = 1 - TOP_RESERVED - BOTTOM_RESERVED
 	local distForHeight = halfH / (tanHalf * usable)
 	local distForWidth = halfW / (tanHalf * aspect)
-	local distance = math.max(distForHeight, distForWidth)
+	local distance = math.max(distForHeight, distForWidth) + 16
 	-- Shift so the field sits in the middle of the usable (non-HUD) area
 	local totalHalfH = distance * tanHalf
 	local usableCentreFromTop = TOP_RESERVED + usable / 2 -- 0..1

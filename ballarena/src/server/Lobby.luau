@@ -87,7 +87,9 @@ function Lobby:Update(presence)
 	for _, arena in self.arenas do
 		if arena.state ~= "InMatch" then
 			local a, b = arena.pads[1], arena.pads[2]
-			local ready = a ~= nil and b ~= nil and a ~= b
+			local validA=a and (not self.deps.canStart or self.deps.canStart(a))
+ local validB=b and (not self.deps.canStart or self.deps.canStart(b))
+ local ready = a ~= nil and b ~= nil and a ~= b and validA and validB
 			if ready and arena.state == "Open" then
 				arena.state = "Countdown"
 				arena.countdownEndsAt = now + self.deps.readyCountdown
@@ -102,7 +104,7 @@ function Lobby:Update(presence)
 			end
 			-- Practice bot for a player waiting alone
 			if arena.state == "Open" then
-				local alone = (a ~= nil) ~= (b ~= nil)
+				local alone = ((a ~= nil) ~= (b ~= nil)) and (if a then validA else validB)
 				if not alone or not self.deps.makeBot then
 					if arena.practiceAt then
 						arena.practiceAt = nil
@@ -125,6 +127,9 @@ function Lobby:Update(presence)
 end
 
 function Lobby:_begin(arena, a, b)
+ if self.deps.canStart and (not self.deps.canStart(a) or not self.deps.canStart(b)) then
+  arena.state="Open";arena.countdownEndsAt=nil;arena.practiceAt=nil;self.deps.onChanged(arena.id);return
+ end
 	arena.state = "InMatch"
 	arena.countdownEndsAt = nil
 	arena.practiceAt = nil

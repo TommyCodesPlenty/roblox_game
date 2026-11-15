@@ -4,8 +4,7 @@
 ]]
 
 local controllers = script.Parent:WaitForChild("Controllers")
-local order =
-	{ "State", "CameraController", "SoundController", "RenderController", "AimController", "UIController" }
+local order = { "State", "CameraController", "RenderController", "AimController", "UIController", "StoreController", "EconomyUI", "InventoryController" }
 
 for _, name in order do
 	local ok, err = pcall(function()

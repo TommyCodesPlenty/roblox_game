@@ -83,7 +83,7 @@ local function refreshArenaVisuals(arenaId: number)
 			pad.label.Text = "In match"
 		elseif occupant then
 			pad.part.Color = PAD_COLORS.Reserved
-			pad.label.Text = occupant.DisplayName
+			pad.label.Text = if occupant:GetAttribute("LoadoutMessage") and occupant:GetAttribute("LoadoutMessage")~="" then "Complete loadout" else occupant.DisplayName
 		else
 			pad.part.Color = PAD_COLORS.Open
 			pad.label.Text = "Open"
@@ -111,7 +111,7 @@ local function refreshArenaVisuals(arenaId: number)
 	elseif state.practiceAt then
 		text = "Waiting... a practice bot will join"
 	else
-		text = "Open: stand on a pad"
+		text = "Open: equip 3 balls, then stand on a pad"
 	end
 	arena.statusLabel.Text = text
 	model:SetAttribute("StatusText", text)
@@ -167,6 +167,7 @@ local function onMatchEnded(match)
 		local player = match.players[side]
 		if matchByPlayer[player] == match then
 			matchByPlayer[player] = nil
+   if typeof(player)=="Instance" then player:SetAttribute("LoadoutLocked",false);player:SetAttribute("LoadoutMessage","") end
 		end
 	end
 	if matchByArena[match.arenaId] == match then
@@ -217,17 +218,27 @@ local function botThink(match, bot, message)
 	end
 end
 
+local function getReadyLoadout(player)
+ if isBot(player) then return table.clone(Config.Inventory.StarterBalls) end
+ local slots,message=DataService.GetLoadout(player)
+ player:SetAttribute("LoadoutMessage",if slots then "" else message)
+ return slots
+end
+
 local function startMatch(arenaId: number, playerA: Player, playerB: Player)
-	local match
+ local left,right=getReadyLoadout(playerA),getReadyLoadout(playerB)
+ if not left or not right then lobby:MatchEnded(arenaId,{playerA,playerB});return end
+ local locked={[playerA]=left,[playerB]=right}
+ local match
 	match = Match.new(arenaId, playerA, playerB, {
 		now = function()
 			return Workspace:GetServerTimeNow()
 		end,
-		rng = rng,
+		rng = Random.new(rng:NextInteger(1, 2147483646)),
 		config = Config,
 		abilities = Abilities,
 		modules = { CombatSim = CombatSim, Sampling = Sampling, MatchRules = MatchRules },
-		getOwnedBalls = DataService.GetOwnedBalls,
+		getLoadout = function(player) return table.clone(locked[player]) end,
 		send = function(player, message)
 			if isBot(player) then
 				botThink(match, player, message)
@@ -257,6 +268,7 @@ local function startMatch(arenaId: number, playerA: Player, playerB: Player)
 	matchByArena[arenaId] = match
 	matchByPlayer[playerA] = match
 	matchByPlayer[playerB] = match
+ for _,p in {playerA,playerB} do if not isBot(p) then p:SetAttribute("LoadoutLocked",true) end end
 	SimScheduler.Add(match)
 	local ok, err = pcall(match.Start, match)
 	if not ok then
@@ -406,6 +418,7 @@ function ArenaService.Init()
 			return Workspace:GetServerTimeNow()
 		end,
 		readyCountdown = Config.Timing.ReadyCountdown,
+  canStart = function(player) return getReadyLoadout(player)~=nil end,
 		practiceWait = Config.Practice.WaitSeconds,
 		makeBot = if Config.Practice.Enabled then makeBot else nil,
 		arenaCount = Config.Layout.ArenaCount,

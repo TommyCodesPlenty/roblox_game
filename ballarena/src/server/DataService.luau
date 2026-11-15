@@ -1,24 +1,12 @@
---[[
-	DataService: saves each player's owned ball ids and win / loss / draw totals with
-	DataStoreService.
-
-	Safe by design:
-	  * Loading retries a few times. If it still fails (no internet, Roblox outage, or
-	    Studio with "Enable Studio Access to API Services" off), the player plays with
-	    starter balls in TEMPORARY mode and nothing is ever written for them, so their
-	    real saved data can't be overwritten.
-	  * Saves use UpdateAsync and only ADD this session's new results on top of whatever
-	    is stored, so two servers (or a stale copy) can't wipe stats.
-	  * Data is saved when a player leaves, every few minutes, and on server shutdown.
-
-	Stored per player (key "u_<UserId>"):
-	  { version = 1, ownedBalls = { "Default", "Heavy", "Gun" }, wins = 0, losses = 0, draws = 0 }
-]]
-
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
+local HttpService = game:GetService("HttpService")
+local Economy = require(game.ReplicatedStorage.BallArena.Economy)
+local Daily = require(game.ReplicatedStorage.BallArena.Daily)
+local Loadout = require(game.ReplicatedStorage.BallArena.Loadout)
+local random = Random.new()
 local DataService = {}
 
 local STORE_NAME = "BallArena_v1"
@@ -33,10 +21,17 @@ local sessions = {} -- [player] = session
 type Session = {
 	loaded: boolean, -- false while loading
 	canSave: boolean, -- false in temporary mode
-	ownedBalls: { string },
+	counts: { [string]: number },
+ loadout: {string},
+ loadoutDirty: boolean?,
+	coins: number,
+	bankedCoins: number,
+	daily: { [string]: { played: number, won: number } },
+	pendingDaily: { [string]: { played: number, won: number } },
+	busy: boolean?,
+	releasing: boolean?,
 	stats: { wins: number, losses: number, draws: number }, -- totals shown to the player
 	pending: { wins: number, losses: number, draws: number }, -- not yet saved
-	newBalls: { [string]: boolean }, -- unlocked this session, not yet saved
 }
 
 local function defaultOwned(): { string }
@@ -65,26 +60,48 @@ local function key(player: Player): string
 	return `u_{player.UserId}`
 end
 
-local function sanitizeOwned(list): { string }
-	local owned, seen = {}, {}
-	if type(list) == "table" then
-		for _, id in list do
-			if type(id) == "string" and config.Balls[id] and not seen[id] then
-				seen[id] = true
-				table.insert(owned, id)
+local function amount(value)
+	return if type(value) == "number" and value >= 0 and value < math.huge then math.floor(value) else 0
+end
+
+local function readCounts(data)
+	local counts = {}
+	if type(data.ballCounts) == "table" then
+		for id, count in data.ballCounts do
+			if type(id) == "string" and amount(count) > 0 then
+				counts[id] = amount(count)
 			end
+		end
+	elseif type(data.ownedBalls) == "table" then
+		for _, id in data.ownedBalls do
+			if type(id) == "string" then counts[id] = 1 end
 		end
 	end
 	for _, id in config.Inventory.StarterBalls do
-		if not seen[id] then
-			seen[id] = true
-			table.insert(owned, id)
-		end
+		counts[id] = math.max(counts[id] or 0, 1)
 	end
-	return owned
+	return counts
+end
+
+local function syncCoins(session)
+	local coins = session.bankedCoins + session.pending.wins * Economy.CoinsPerWin
+	for day, delta in session.pendingDaily do
+		local _, bonus = Daily.Advance(session.daily[day], delta)
+		coins += bonus
+	end
+	session.coins = coins
 end
 
 local function updatePlayerAttributes(player: Player, session: Session)
+	local day = Daily.Day()
+	local key = tostring(day)
+	local progress = Daily.Advance(session.daily[key], session.pendingDaily[key])
+	progress.day = day
+	player:SetAttribute("DailyGoals", HttpService:JSONEncode(progress))
+	player:SetAttribute("BallInventory", HttpService:JSONEncode(session.counts))
+ player:SetAttribute("BallLoadout",HttpService:JSONEncode(session.loadout))
+ player:SetAttribute("InventoryReady",session.loaded)
+	player:SetAttribute("Coins", session.coins)
 	player:SetAttribute("Wins", session.stats.wins)
 	player:SetAttribute("Losses", session.stats.losses)
 	player:SetAttribute("Draws", session.stats.draws)
@@ -96,13 +113,18 @@ function DataService.Init(cfg)
 end
 
 function DataService.Load(player: Player)
+	if sessions[player] then return end
 	local session: Session = {
 		loaded = false,
 		canSave = false,
-		ownedBalls = defaultOwned(),
+		counts = readCounts({}),
+ loadout = {"","",""},
+		coins = 0,
+		bankedCoins = 0,
+		daily = {},
+		pendingDaily = {},
 		stats = { wins = 0, losses = 0, draws = 0 },
 		pending = { wins = 0, losses = 0, draws = 0 },
-		newBalls = {},
 	}
 	sessions[player] = session
 
@@ -131,10 +153,14 @@ function DataService.Load(player: Player)
 		end
 		if data ~= nil then
 			if type(data) == "table" then
-				session.ownedBalls = sanitizeOwned(data.ownedBalls)
-				session.stats.wins = tonumber(data.wins) or 0
-				session.stats.losses = tonumber(data.losses) or 0
-				session.stats.draws = tonumber(data.draws) or 0
+				session.counts = readCounts(data)
+ session.loadout=Loadout.Validate(data.loadout,session.counts,config.Balls,true,config.Inventory.StarterBalls)
+ session.loadoutDirty=not Loadout.Equal(data.loadout,session.loadout)
+				session.bankedCoins = amount(data.coins)
+				if type(data.daily) == "table" then session.daily = data.daily end
+				session.stats.wins += amount(data.wins)
+				session.stats.losses += amount(data.losses)
+				session.stats.draws += amount(data.draws)
 			end
 			session.canSave = true
 		else
@@ -144,6 +170,9 @@ function DataService.Load(player: Player)
 	if sessions[player] ~= session then
 		return
 	end
+	session.loadout=Loadout.Validate(session.loadout,session.counts,config.Balls,true,config.Inventory.StarterBalls)
+ if session.canSave and session.loadoutDirty==nil then session.loadoutDirty=true end
+ syncCoins(session)
 	session.loaded = true
 	updatePlayerAttributes(player, session)
 end
@@ -154,11 +183,16 @@ function DataService.GetOwnedBalls(player: Player): { string }
 	if not session then
 		return defaultOwned()
 	end
-	return table.clone(session.ownedBalls)
+	local ids = {}
+	for id in session.counts do
+		if config.Balls[id] and session.counts[id]>0 then table.insert(ids, id) end
+	end
+	table.sort(ids)
+	return ids
 end
 
 -- verdict: "win" | "loss" | "draw"
-function DataService.RecordResult(player: Player, verdict: string)
+function DataService.RecordResult(player: Player, verdict: string, reason: string?)
 	local session = sessions[player]
 	if not session then
 		return
@@ -166,63 +200,161 @@ function DataService.RecordResult(player: Player, verdict: string)
 	local field = if verdict == "win" then "wins" elseif verdict == "loss" then "losses" else "draws"
 	session.stats[field] += 1
 	session.pending[field] += 1
-	if player.Parent then
+	if reason ~= "forfeit" then
+		local day = tostring(Daily.Day())
+		local progress = session.pendingDaily[day]
+		if not progress then
+			progress = { played = 0, won = 0 }
+			session.pendingDaily[day] = progress
+		end
+		progress.played += 1
+		if verdict == "win" then progress.won += 1 end
+	end
+	syncCoins(session)
+	if player.Parent and session.loaded then
 		updatePlayerAttributes(player, session)
 	end
 end
 
--- For future unlocks (not used by the prototype, which has no extra balls).
-function DataService.GrantBall(player: Player, ballId: string)
-	local session = sessions[player]
-	if not session or not config.Balls[ballId] or table.find(session.ownedBalls, ballId) then
-		return
+-- A paid roll and its inventory grant commit in the same UpdateAsync.
+local function commit(player, session, reward, claim, equipped)
+	if session.busy then return false, "Please wait for your data to sync." end
+	local pending = session.pending
+	local delta = table.clone(pending)
+	local dailyDelta = {}
+	for day, progress in session.pendingDaily do
+		dailyDelta[day] = table.clone(progress)
 	end
-	table.insert(session.ownedBalls, ballId)
-	session.newBalls[ballId] = true
-end
-
-local function save(player: Player, session: Session)
-	if not session.canSave then
-		return
+	if not reward and not claim and not equipped and not session.loadoutDirty and delta.wins == 0 and delta.losses == 0 and delta.draws == 0 then
+		return true
 	end
-	local p = session.pending
-	if p.wins == 0 and p.losses == 0 and p.draws == 0 and next(session.newBalls) == nil then
-		return
-	end
-	local ds = getStore()
-	if not ds then
-		return
-	end
-	-- Snapshot what we are about to add, so results recorded during the save aren't lost
-	local add = { wins = p.wins, losses = p.losses, draws = p.draws }
-	local newBalls = table.clone(session.newBalls)
-	local ok, err = pcall(function()
-		ds:UpdateAsync(key(player), function(old)
-			local data = if type(old) == "table" then old else {}
-			data.version = 1
-			local owned = sanitizeOwned(data.ownedBalls)
-			for id in newBalls do
-				if not table.find(owned, id) then
-					table.insert(owned, id)
-				end
+	local requestedLoadout=equipped or (session.loadoutDirty and table.clone(session.loadout))
+ session.busy = true
+	local ok, data = pcall(function()
+		return getStore():UpdateAsync(key(player), function(old)
+			local record = if type(old) == "table" then old else {}
+			local coins = amount(record.coins) + delta.wins * Economy.CoinsPerWin
+			local daily = if type(record.daily) == "table" then record.daily else {}
+			for day, progress in dailyDelta do
+				local merged, bonus = Daily.Advance(daily[day], progress)
+				daily[day] = merged
+				coins += bonus
 			end
-			data.ownedBalls = owned
-			data.wins = (tonumber(data.wins) or 0) + add.wins
-			data.losses = (tonumber(data.losses) or 0) + add.losses
-			data.draws = (tonumber(data.draws) or 0) + add.draws
-			return data
+			local minDay = Daily.Day() - 7
+			for day in daily do
+				if not tonumber(day) or tonumber(day) < minDay then daily[day] = nil end
+			end
+			record.daily = daily
+			if reward and coins < Economy.RollCost then return nil end
+			local counts = readCounts(record)
+			if reward then
+				counts[reward] = (counts[reward] or 0) + 1
+				coins -= Economy.RollCost
+			end
+			if claim then counts[claim]=math.max(counts[claim] or 0,1) end
+			if requestedLoadout then
+    local validated=Loadout.Validate(requestedLoadout,counts,config.Balls,false)
+    if not Loadout.Equal(validated,requestedLoadout) then return nil end
+    record.loadout=validated
+   elseif type(record.loadout)~="table" then
+    record.loadout=Loadout.Validate(nil,counts,config.Balls,true,config.Inventory.StarterBalls)
+   end
+   record.version = 4
+			record.coins = coins
+			record.ballCounts = counts
+			record.ownedBalls = nil
+			for field, count in delta do
+				record[field] = amount(record[field]) + count
+			end
+			return record
 		end)
 	end)
-	if ok then
-		p.wins -= add.wins
-		p.losses -= add.losses
-		p.draws -= add.draws
-		for id in newBalls do
-			session.newBalls[id] = nil
-		end
-	else
-		warn(`[DataService] save failed for {player.Name}: {err}`)
+	session.busy = false
+	if not ok then
+		warn(`[DataService] save failed for {player.Name}: {data}`)
+		return false, "Data is unavailable. Try again shortly."
 	end
+	if not data then return false, "Your saved inventory changed. Rejoin and try again." end
+	for field, count in delta do
+		pending[field] -= count
+		session.stats[field] = data[field] + pending[field]
+	end
+	session.counts = readCounts(data)
+ session.loadout=Loadout.Validate(data.loadout,session.counts,config.Balls,false)
+ session.loadoutDirty=false
+	session.bankedCoins = data.coins
+	session.daily = data.daily
+	for day, progress in dailyDelta do
+		local remaining = session.pendingDaily[day]
+		remaining.played -= progress.played
+		remaining.won -= progress.won
+		if remaining.played == 0 then session.pendingDaily[day] = nil end
+	end
+	syncCoins(session)
+	if player.Parent then updatePlayerAttributes(player, session) end
+	return true
+end
+
+
+
+function DataService.GetLoadout(player)
+ local session=sessions[player]
+ if not session or not session.loaded or session.releasing then return nil,"Your inventory is loading." end
+ if session.busy then return nil,"Your inventory is syncing. Please wait." end
+ local slots=Loadout.Validate(session.loadout,session.counts,config.Balls,false)
+ if Loadout.Count(slots)~=3 then return nil,"Equip three distinct owned balls in your ball bag to enter an arena." end
+ return slots
+end
+function DataService.SetLoadoutSlot(player,id,slot,canEdit)
+ local session=sessions[player]
+ if not session or not session.loaded or session.releasing then return false,"Your inventory is loading." end
+ if not canEdit or not canEdit(player) then return false,"Your loadout is locked for this match." end
+ if session.busy then return false,"Please wait for your inventory to sync." end
+ local nextSlots,message=Loadout.Change(session.loadout,session.counts,config.Balls,id,slot)
+ if not nextSlots then return false,message end
+ if Loadout.Equal(nextSlots,session.loadout) then return true,"Already equipped." end
+ if session.canSave then
+  local ok,err=commit(player,session,nil,nil,nextSlots)
+  return ok,if ok then "Loadout saved." else err
+ end
+ -- Temporary sessions never write to the saved record.
+ session.loadout=nextSlots;updatePlayerAttributes(player,session)
+ return true,"Loadout updated for this session only."
+end
+function DataService.ClaimFree(player,id)
+ local session=sessions[player]
+ if type(id)~="string" or not config.Balls[id] or not config.Balls[id].freeClaim then return false,"Unavailable." end
+ if not session or not session.loaded or session.releasing then return false,"Your inventory is loading." end
+ if session.busy then return false,"Please wait for your data to sync." end
+ if (session.counts[id] or 0)>0 then return false,"Owned" end
+ if not session.canSave then return false,"Saved data is unavailable. Rejoin to claim safely." end
+ local ok,message=commit(player,session,nil,id)
+ return ok,if ok then "Owned" else message
+end
+function DataService.Roll(player)
+	local session = sessions[player]
+	if not session or not session.loaded or session.releasing then return nil, "Your inventory is loading." end
+	if session.busy then return nil, "Please wait for your data to sync." end
+	if session.coins < Economy.RollCost then return nil, `You need {Economy.RollCost} coins to dispense a ball.` end
+	local id = Economy.Roll(config.Balls, random)
+	if not id then return nil, "There are no balls in the dispenser." end
+	if session.canSave then
+		local ok, message = commit(player, session, id)
+		if not ok then return nil, message end
+	else
+		if not RunService:IsStudio() then return nil, "Your saved data is unavailable. Rejoin to try again." end
+		session.bankedCoins -= Economy.RollCost
+		syncCoins(session)
+		session.counts[id] = (session.counts[id] or 0) + 1
+		updatePlayerAttributes(player, session)
+	end
+	return id
+end
+
+local function save(player, session)
+	if not session.canSave then return end
+	while session.busy do task.wait() end
+	commit(player, session)
 end
 
 -- Call AFTER the match code has handled the leave (so a forfeit loss is included).
@@ -231,8 +363,10 @@ function DataService.Release(player: Player)
 	if not session then
 		return
 	end
-	sessions[player] = nil
+	if session.releasing then return end
+	session.releasing = true
 	save(player, session)
+	sessions[player] = nil
 end
 
 function DataService.Start()

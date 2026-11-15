@@ -31,14 +31,28 @@ function Gun.Step(sim, ball, state, _dt, _pendingDamage)
 			dx, dy, m = 1, 0, 1
 		end
 		dx, dy = dx / m, dy / m
-		-- Spawn just outside the ball's surface, at the gun's muzzle
-		local spawnDist = ball.radius + def.projectileRadius + 0.05
-		sim:SpawnProjectile(ball.side, ball.x + dx * spawnDist, ball.y + dy * spawnDist, dx, dy, {
-			speed = def.projectileSpeed,
-			radius = def.projectileRadius,
-			damage = def.damage,
-			lifetime = def.projectileLifetime,
-		})
+		local critical = def.criticalChance and sim.rng:NextNumber() < def.criticalChance
+		local radius = if critical then def.criticalRadius else def.projectileRadius
+		local damage = if critical then def.criticalDamage else def.damage
+		local text = def.projectileTexts and def.projectileTexts[state.shots % #def.projectileTexts + 1]
+		if critical then text = def.criticalText end
+		local spawnDist = ball.radius + radius + 0.05
+		local count = def.projectileCount or 1
+		local spread = math.rad(def.spreadDegrees or 0)
+		for i = 1, count do
+			local angle = if count == 1 then 0 else spread * ((i - 1) / (count - 1) - 0.5)
+			local cos, sin = math.cos(angle), math.sin(angle)
+			local x, y = dx * cos - dy * sin, dx * sin + dy * cos
+			sim:SpawnProjectile(ball.side, ball.x + x * spawnDist, ball.y + y * spawnDist, x, y, {
+				speed = def.projectileSpeed,
+				radius = radius,
+				damage = damage,
+				text = text,
+				critical = critical == true,
+				bounces = def.projectileBounces or 0,
+				lifetime = def.projectileLifetime,
+			})
+		end
 		state.shots += 1
 		state.lastShotAt = state.nextShotAt
 		state.nextShotAt += def.interval

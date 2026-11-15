@@ -70,6 +70,7 @@ function CombatSim.new(params)
 	self.combat = combat
 	self.abilities = params.abilities or {}
 	self.time = 0
+ self.rng=params.rng or Random.new()
 	self.halfW = combat.FieldWidth / 2
 	self.halfH = combat.FieldHeight / 2
 	self.speed = combat.BallSpeed
@@ -119,6 +120,15 @@ function CombatSim:Opponent(side: number): Ball
 	return self.balls[3 - side]
 end
 
+function CombatSim:QueueDamage(pending,side,amount,source,x,y)
+ if amount<=0 then return end
+ pending[side]+=amount
+ table.insert(self.events,{kind="hit",source=source,side=side,damage=amount,x=x,y=y})
+end
+function CombatSim:Impact(ball)
+ local a=ball.def.ability
+ return if a and a.type=="Verity" then a.phases[ball.abilityState.phase] else ball.def.impactDamage
+end
 -- Used by abilities: spawns a projectile that flies in a straight line.
 function CombatSim:SpawnProjectile(owner: number, x: number, y: number, dirX: number, dirY: number, opts)
 	local dx, dy = normalize(dirX, dirY)
@@ -134,6 +144,9 @@ function CombatSim:SpawnProjectile(owner: number, x: number, y: number, dirX: nu
 		damage = opts.damage,
 		age = 0,
 		lifetime = opts.lifetime,
+		text = opts.text,
+		critical = opts.critical,
+		bounces = opts.bounces or 0,
 	}
 	table.insert(self.projectiles, p)
 	table.insert(self.events, { kind = "shot", side = owner, id = p.id, x = x, y = y })
@@ -143,7 +156,16 @@ end
 -- Keeps a ball inside the field and reflects it off any wall it touches.
 function CombatSim:_bounceWalls(ball: Ball)
 	local r = ball.radius
-	local minX, maxX = -self.halfW + r, self.halfW - r
+ local wall,x,y
+ if ball.x < -self.halfW+r and ball.vx<0 then wall="left";x=-self.halfW;y=ball.y
+ elseif ball.x>self.halfW-r and ball.vx>0 then wall="right";x=self.halfW;y=ball.y
+ elseif ball.y< -self.halfH+r and ball.vy<0 then wall="bottom";x=ball.x;y=-self.halfH
+ elseif ball.y>self.halfH-r and ball.vy>0 then wall="top";x=ball.x;y=self.halfH end
+ if wall then
+  local a=ball.def.ability;local m=a and self.abilities[a.type]
+  if m and m.Wall then m.Wall(self,ball,ball.abilityState,wall,math.clamp(x,-self.halfW,self.halfW),math.clamp(y,-self.halfH,self.halfH)) end
+ end
+ local minX, maxX = -self.halfW + r, self.halfW - r
 	local minY, maxY = -self.halfH + r, self.halfH - r
 	if ball.x < minX then
 		ball.x = minX + (minX - ball.x)
@@ -238,36 +260,41 @@ local function sweepHit(x0, y0, mx, my, cx, cy, r): number?
 end
 CombatSim.SweepHit = sweepHit
 
-function CombatSim:_stepProjectiles(dt: number, pendingDamage: { number })
-	local survivors = {}
-	for _, p in self.projectiles do
-		local target = self.balls[3 - p.owner]
-		local mx, my = p.vx * dt, p.vy * dt
-		local t = sweepHit(p.x, p.y, mx, my, target.x, target.y, target.radius + p.radius)
-		if t then
-			pendingDamage[target.side] += p.damage
-			table.insert(self.events, {
-				kind = "hit",
-				source = "projectile",
-				side = target.side,
-				damage = p.damage,
-				id = p.id,
-				x = p.x + mx * t,
-				y = p.y + my * t,
-			})
-		else
-			p.x += mx
-			p.y += my
-			p.age += dt
-			local outside = math.abs(p.x) > self.halfW - p.radius or math.abs(p.y) > self.halfH - p.radius
-			if not outside and p.age < p.lifetime then
-				table.insert(survivors, p)
-			else
-				table.insert(self.events, { kind = "gone", id = p.id, x = p.x, y = p.y })
-			end
-		end
-	end
-	self.projectiles = survivors
+function CombatSim:_stepProjectiles(dt,pending)
+ local survivors={}
+ for _,p in self.projectiles do
+  local remaining=math.min(dt,p.lifetime-p.age);local alive=remaining>0
+  local elapsed=0
+  for _=1,4 do
+   if not alive or remaining<=1e-9 then break end
+   local w,h=self.halfW-p.radius,self.halfH-p.radius
+   local tx=if p.vx>0 then (w-p.x)/p.vx elseif p.vx<0 then (-w-p.x)/p.vx else math.huge
+   local ty=if p.vy>0 then (h-p.y)/p.vy elseif p.vy<0 then (-h-p.y)/p.vy else math.huge
+   local wallTime=math.max(0,math.min(tx,ty))
+   local span=math.min(remaining,wallTime)
+   local target=self.balls[3-p.owner]
+   -- Relative sweep against the target's start/end positions for this fixed step.
+   local ox,oy=target.oldX or target.x,target.oldY or target.y
+   local tvx,tvy=(target.x-ox)/dt,(target.y-oy)/dt
+   local cx,cy=ox+tvx*elapsed,oy+tvy*elapsed
+   local hit=sweepHit(p.x,p.y,(p.vx-tvx)*span,(p.vy-tvy)*span,cx,cy,target.radius+p.radius)
+   if hit then
+    self:QueueDamage(pending,target.side,p.damage,"projectile",p.x+p.vx*span*hit,p.y+p.vy*span*hit)
+    alive=false;break
+   end
+   p.x+=p.vx*span;p.y+=p.vy*span;p.age+=span
+   elapsed+=span;remaining-=span
+   if wallTime<=span+1e-9 then
+    if (p.bounces or 0)<=0 then alive=false;break end
+    p.bounces-=1
+    if math.abs(tx-wallTime)<1e-8 then p.vx=-p.vx end
+    if math.abs(ty-wallTime)<1e-8 then p.vy=-p.vy end
+    p.x=math.clamp(p.x,-w,w);p.y=math.clamp(p.y,-h,h)
+   end
+  end
+  if alive and p.age<p.lifetime-1e-9 then table.insert(survivors,p) end
+ end
+ self.projectiles=survivors
 end
 
 -- Advances the fight by dt seconds (call with Config.Combat.FixedStep).
@@ -277,6 +304,8 @@ function CombatSim:Step(dt: number)
 	end
 	self.time += dt
 	local pendingDamage = { 0, 0 }
+ local eventStart=#self.events
+ for _,b in self.balls do b.oldX=b.x;b.oldY=b.y end
 
 	-- 1. Abilities (gun timers etc.)
 	for side = 1, 2 do
@@ -310,7 +339,8 @@ function CombatSim:Step(dt: number)
 	local subDt = dt / substeps
 	local pair = self.pair
 	local a, b = self.balls[1], self.balls[2]
-	for _ = 1, substeps do
+	for sub = 1, substeps do
+ local previous={{a.x,a.y},{b.x,b.y}}
 		for _, ball in self.balls do
 			ball.x += ball.vx * subDt
 			ball.y += ball.vy * subDt
@@ -320,31 +350,31 @@ function CombatSim:Step(dt: number)
 		if contact then
 			if not pair.touching and self.time >= pair.cooldownUntil then
 				-- New encounter: both deal their impact damage this step
-				pendingDamage[2] += a.def.impactDamage
-				pendingDamage[1] += b.def.impactDamage
+				pendingDamage[2] += self:Impact(a)
+				pendingDamage[1] += self:Impact(b)
 				pair.cooldownUntil = self.time + self.combat.HitCooldown
 				local hx, hy = (a.x + b.x) / 2, (a.y + b.y) / 2
-				if a.def.impactDamage > 0 then
+				if self:Impact(a) > 0 then
 					table.insert(self.events, {
 						kind = "hit",
 						source = "impact",
 						side = 2,
-						damage = a.def.impactDamage,
+						damage = self:Impact(a),
 						x = hx,
 						y = hy,
 					})
 				end
-				if b.def.impactDamage > 0 then
+				if self:Impact(b) > 0 then
 					table.insert(self.events, {
 						kind = "hit",
 						source = "impact",
 						side = 1,
-						damage = b.def.impactDamage,
+						damage = self:Impact(b),
 						x = hx,
 						y = hy,
 					})
 				end
-				if a.def.impactDamage == 0 and b.def.impactDamage == 0 then
+				if self:Impact(a) == 0 and self:Impact(b) == 0 then
 					table.insert(self.events, { kind = "bump", x = hx, y = hy })
 				end
 			end
@@ -356,9 +386,14 @@ function CombatSim:Step(dt: number)
 				pair.touching = false
 			end
 		end
-	end
 
-	-- 4. Projectiles (swept, so they can't skip through a ball)
+  for _,ball in self.balls do
+   local def=ball.def.ability;local m=def and self.abilities[def.type]
+   if m and m.AfterMove then m.AfterMove(self,ball,ball.abilityState,subDt,pendingDamage,previous,self.time-dt+sub*subDt) end
+  end
+ end
+
+ -- 4. Projectiles (swept, so they can't skip through a ball)
 	self:_stepProjectiles(dt, pendingDamage)
 
 	-- 5. Apply all damage from this step, THEN check for knockouts.
@@ -366,7 +401,17 @@ function CombatSim:Step(dt: number)
 		local ball = self.balls[side]
 		ball.health = math.max(0, ball.health - pendingDamage[side])
 	end
-	local aDown, bDown = a.health <= 0, b.health <= 0
+
+ -- Roll per positive incoming event only after all damage and attacks in this step.
+ for i=eventStart+1,#self.events do
+  local e=self.events[i]
+  if e.kind=="hit" and e.damage>0 then
+   local ball=self.balls[e.side]
+   local def=ball.def.ability;local m=def and self.abilities[def.type]
+   if m and m.Damaged then m.Damaged(self,ball,ball.abilityState) end
+  end
+ end
+ local aDown, bDown = a.health <= 0, b.health <= 0
 	if aDown and bDown then
 		self.finished, self.outcome, self.reason = true, "draw", "knockout"
 	elseif aDown then
@@ -419,7 +464,7 @@ function CombatSim:Snapshot()
 	end
 	local projectiles = {}
 	for i, p in self.projectiles do
-		projectiles[i] = { p.id, p.x, p.y, p.owner }
+		projectiles[i] = { p.id, p.x, p.y, p.owner, p.kind, p.radius, p.text, p.critical }
 	end
 	return { t = self.time, b = balls, p = projectiles }
 end
