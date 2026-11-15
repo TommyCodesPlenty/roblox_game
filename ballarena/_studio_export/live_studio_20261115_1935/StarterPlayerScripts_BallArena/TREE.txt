@@ -1,0 +1,14 @@
+Exported read-only from Roblox Studio on 2026-11-15 (place 98963050825642).
+Source: live_studio_20261115_1935/StarterPlayerScripts_BallArena
+Scripts: 9, total source 110628 bytes. Non-script instances: 1.
+
+Controllers [Folder]
+Controllers/AimController [ModuleScript] 10465 bytes
+Controllers/CameraController [ModuleScript] 4402 bytes
+Controllers/EconomyUI [ModuleScript] 20237 bytes
+Controllers/InventoryController [ModuleScript] 13845 bytes
+Controllers/RenderController [ModuleScript] 20394 bytes
+Controllers/RewardRevealController [ModuleScript] 14514 bytes
+Controllers/State [ModuleScript] 2298 bytes
+Controllers/UIController [ModuleScript] 23882 bytes
+Main [LocalScript] 591 bytes
