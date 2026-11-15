@@ -1,0 +1,19 @@
+Exported read-only from Roblox Studio on 2026-11-15 (place 98963050825642).
+Source: other/StarterPlayerScripts
+Scripts: 13, total source 8368 bytes. Non-script instances: 2.
+
+Client [Folder]
+Client/Controllers [Folder]
+Client/Controllers/CameraFX [ModuleScript] 571 bytes
+Client/Controllers/HUD [ModuleScript] 522 bytes
+Client/Controllers/IndexUI [ModuleScript] 526 bytes
+Client/Controllers/OnboardingController [ModuleScript] 596 bytes
+Client/Controllers/ReelController [ModuleScript] 629 bytes
+Client/Controllers/RevealFX [ModuleScript] 604 bytes
+Client/Controllers/ShopUI [ModuleScript] 524 bytes
+Client/Controllers/SkyGrade [ModuleScript] 589 bytes
+Client/Controllers/SoundFX [ModuleScript] 556 bytes
+Client/Controllers/ThrowController [ModuleScript] 653 bytes
+Client/Controllers/UIFX [ModuleScript] 521 bytes
+Client/Main [LocalScript] 1032 bytes
+NearestArenaLabels [LocalScript] 1045 bytes

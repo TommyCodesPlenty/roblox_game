@@ -1,0 +1,5 @@
+Exported read-only from Roblox Studio on 2026-11-15 (place 98963050825642).
+Source: other/StarterCharacterScripts
+Scripts: 0, total source 0 bytes. Non-script instances: 0.
+
+

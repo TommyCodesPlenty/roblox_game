@@ -1,0 +1,17 @@
+Exported read-only from Roblox Studio on 2026-11-15 (place 98963050825642).
+Source: other/ReplicatedStorage
+Scripts: 12, total source 5509 bytes. Non-script instances: 1.
+
+Shared [Folder]
+Shared/Config [ModuleScript] 542 bytes
+Shared/Config/Catches [ModuleScript] 355 bytes
+Shared/Config/Events [ModuleScript] 306 bytes
+Shared/Config/Luck [ModuleScript] 305 bytes
+Shared/Config/Mutations [ModuleScript] 291 bytes
+Shared/Config/Products [ModuleScript] 321 bytes
+Shared/Config/Rarities [ModuleScript] 378 bytes
+Shared/Config/Sizes [ModuleScript] 263 bytes
+Shared/Config/Upgrades [ModuleScript] 317 bytes
+Shared/Config/Worlds [ModuleScript] 402 bytes
+Shared/Remotes [ModuleScript] 1746 bytes
+Shared/Types [ModuleScript] 283 bytes

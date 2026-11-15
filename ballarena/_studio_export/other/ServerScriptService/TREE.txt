@@ -1,0 +1,20 @@
+Exported read-only from Roblox Studio on 2026-11-15 (place 98963050825642).
+Source: other/ServerScriptService
+Scripts: 14, total source 9364 bytes. Non-script instances: 2.
+
+Server [Folder]
+Server/Main [Script] 1023 bytes
+Server/Services [Folder]
+Server/Services/Analytics [ModuleScript] 591 bytes
+Server/Services/DataService [ModuleScript] 692 bytes
+Server/Services/EconomyService [ModuleScript] 604 bytes
+Server/Services/EventService [ModuleScript] 647 bytes
+Server/Services/IndexService [ModuleScript] 609 bytes
+Server/Services/MonetizationService [ModuleScript] 619 bytes
+Server/Services/QuestService [ModuleScript] 597 bytes
+Server/Services/RebirthService [ModuleScript] 591 bytes
+Server/Services/ReelService [ModuleScript] 673 bytes
+Server/Services/RollService [ModuleScript] 672 bytes
+Server/Services/Social [ModuleScript] 739 bytes
+Server/Services/ThrowService [ModuleScript] 710 bytes
+Server/Services/UpgradeService [ModuleScript] 597 bytes
