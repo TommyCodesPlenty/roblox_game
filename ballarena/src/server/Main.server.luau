@@ -12,32 +12,63 @@ local ArenaService = require(script.Parent.ArenaService)
 DataService.Init(Config)
 ArenaService.Init()
 
-local panel = workspace.BallArena.MainLobby.BallDispenser.PrimaryPart
+local Economy = require(ReplicatedStorage.BallArena.Economy)
+local HttpService = game:GetService("HttpService")
+
+local panels = {}
+for poolId in Economy.Pools do
+	panels[poolId] = workspace.BallArena.MainLobby.Dispensers[poolId].PrimaryPart
+end
+
+-- One grant per request number, so a retry or a double click never rolls twice.
+local dispenserService = require(script.Parent.DispenserService).new({
+	canDispense = function(player, poolId)
+		local panel = panels[poolId or "Normal"]
+		if not panel then
+			return false, "Choose a valid dispenser."
+		end
+		if ArenaService.GetMatch(player) or player:GetAttribute("LoadoutLocked") then
+			return false, "Finish your match first."
+		end
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if not root or not humanoid or humanoid.Health <= 0 then
+			return false, "Wait for your character to respawn."
+		end
+		if (root.Position - panel.Position).Magnitude > panel.OpenBallDispenser.MaxActivationDistance + 2 then
+			return false, "Move closer to the dispenser."
+		end
+		return true
+	end,
+	roll = DataService.Roll,
+	count = function(player, id)
+		local ok, counts =
+			pcall(HttpService.JSONDecode, HttpService, player:GetAttribute("BallInventory") or "{}")
+		return if ok then counts[id] or 0 else 0
+	end,
+	saved = function(player)
+		return player:GetAttribute("SaveMode") == "Saved"
+	end,
+})
 local dispenser = Instance.new("RemoteFunction")
 dispenser.Name = "DispenseBall"
-dispenser.OnServerInvoke = function(player)
-	if ArenaService.GetMatch(player) then
-		return nil, "Finish your match first."
-	end
-	local character = player.Character
-	local root = character and character:FindFirstChild("HumanoidRootPart")
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if
-		not root
-		or not humanoid
-		or humanoid.Health <= 0
-		or (root.Position - panel.Position).Magnitude > panel.OpenBallDispenser.MaxActivationDistance + 2
-	then
-		return nil, "Move closer to the dispenser."
-	end
-	return DataService.Roll(player)
+dispenser.OnServerInvoke = function(player, sequence, poolId)
+	return dispenserService:Request(player, sequence, poolId)
 end
+Players.PlayerRemoving:Connect(function(player)
+	dispenserService:Forget(player)
+end)
 dispenser.Parent = ReplicatedStorage.BallArena
 
 local travel = Instance.new("RemoteFunction")
 travel.Name = "TravelToDispenser"
 local lastTravel = {}
-travel.OnServerInvoke = function(player)
+travel.OnServerInvoke = function(player, poolId)
+	local panel = panels[poolId or "Normal"]
+	if not panel then
+		return false, "Choose a valid dispenser."
+	end
 	local now = os.clock()
 	if now - (lastTravel[player] or -10) < 2 then
 		return false, "Please wait a moment."
@@ -63,40 +94,6 @@ end
 travel.Parent = ReplicatedStorage.BallArena
 Players.PlayerRemoving:Connect(function(player)
 	lastTravel[player] = nil
-end)
-
-local claim = Instance.new("RemoteFunction")
-claim.Name = "ClaimBall"
-local lastClaim = {}
-claim.OnServerInvoke = function(player, id)
-	local now = os.clock()
-	if now - (lastClaim[player] or -100) < 0.5 then
-		return false, "Please wait."
-	end
-	lastClaim[player] = now
-	if ArenaService.GetMatch(player) then
-		return false, "Finish your match first."
-	end
-	local area = workspace.BallArena.MainLobby:FindFirstChild("ShopArea")
-	local c = player.Character
-	local root = c and c:FindFirstChild("HumanoidRootPart")
-	local hum = c and c:FindFirstChildOfClass("Humanoid")
-	if not area or not root or not hum or hum.Health <= 0 then
-		return false, "Visit the Ball Store."
-	end
-	local p = area.CFrame:PointToObjectSpace(root.Position)
-	if
-		math.abs(p.X) > area.Size.X / 2
-		or math.abs(p.Y) > area.Size.Y / 2
-		or math.abs(p.Z) > area.Size.Z / 2
-	then
-		return false, "Visit the Ball Store."
-	end
-	return DataService.ClaimFree(player, id)
-end
-claim.Parent = ReplicatedStorage.BallArena
-Players.PlayerRemoving:Connect(function(p)
-	lastClaim[p] = nil
 end)
 
 local equip = Instance.new("RemoteFunction")

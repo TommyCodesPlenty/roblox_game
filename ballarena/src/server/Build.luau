@@ -2,7 +2,7 @@
 	Build: small helpers for making the cartoon world out of plain parts.
 	Everything is SmoothPlastic and anchored, and colours come from Config.Theme.
 
-	Used by ArenaBuilder (islands, arenas), LobbyExtension (plaza, store, showcase)
+	Used by ArenaBuilder (islands, arenas), LobbyExtension (plaza, showcase)
 	and Dispenser. Decorations never collide, so they cost almost nothing.
 ]]
 

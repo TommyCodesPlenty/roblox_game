@@ -351,11 +351,12 @@ for _, child in lobbyModel.Showcase:GetChildren() do
 	end
 end
 check(showcase == 18, "showcase has a pedestal for all 18 balls")
-check(lobbyModel.StoreInteraction:FindFirstChild("OpenBallStore") ~= nil, "store counter has its prompt")
-check(
-	lobbyModel.BallDispenser.PrimaryPart:FindFirstChild("OpenBallDispenser") ~= nil,
-	"dispenser has its prompt"
-)
+check(lobbyModel:FindFirstChild("StoreInteraction") == nil, "there is no store (balls come from dispensers)")
+for _, poolId in { "Normal", "Brainrot" } do
+	local machine = lobbyModel.Dispensers:FindFirstChild(poolId)
+	local prompt = machine and machine.PrimaryPart:FindFirstChild("OpenBallDispenser")
+	check(prompt ~= nil and prompt:GetAttribute("PoolId") == poolId, `the {poolId} dispenser has its prompt`)
+end
 check(w3.workspace.BallArena:FindFirstChild("LobbySpawn") ~= nil, "spawn point exists")
 local Layout = w3.require(w3.place:GetService("ReplicatedStorage").BallArena.Config).Layout
 local onHub = true
@@ -377,7 +378,7 @@ end
 check(plastic, "every world part is SmoothPlastic (no neon)")
 
 ---------------------------------------------------------------------------
-print("Economy: dispenser, store and loadout")
+print("Economy: dispensers, match coins and loadout")
 local w4 = startServer({ dataStore = Harness.fakeDataStore(), seed = 21 })
 task.wait()
 local R = w4.addPlayer("Rio", 401)
@@ -394,27 +395,34 @@ local function totalOf(p)
 	return n
 end
 check(totalOf(R) == 3, "new player owns the three starter balls")
-check(w4.invokeHandlers.DispenseBall(R) == nil, "dispenser refuses a player who is far away")
-w4.moveTo(R, lobby4.BallDispenser.PrimaryPart.CFrame.Position + roblox.Vector3.new(0, 0, 6))
-local won = w4.invokeHandlers.DispenseBall(R)
+check(w4.invokeHandlers.DispenseBall(R, 1, "Normal") == nil, "dispenser refuses a player who is far away")
+w4.moveTo(R, lobby4.Dispensers.Normal.PrimaryPart.CFrame.Position + roblox.Vector3.new(0, 0, 6))
+local won, receipt = w4.invokeHandlers.DispenseBall(R, 2, "Normal")
 check(type(won) == "string" and totalOf(R) == 4, "one dispenser turn puts exactly one ball in the bag")
-check(R:GetAttribute("Coins") == 0, "a free turn costs no coins")
-check(w4.invokeHandlers.ClaimBall(R, "Verity") ~= true, "store claim refused away from the store")
-w4.moveTo(R, lobby4.ShopArea.CFrame.Position)
-task.wait(0.6)
 check(
-	w4.invokeHandlers.ClaimBall(R, "Verity") == true and bagOf(R).Verity == 1,
-	"free ball claimed at the store"
+	type(receipt) == "table" and receipt.id == won and receipt.sequence == 2 and receipt.pool == "Normal",
+	"the turn comes back with a receipt"
 )
-task.wait(0.6)
-w4.invokeHandlers.ClaimBall(R, "Verity")
-check(bagOf(R).Verity == 1, "a free ball can only be claimed once")
-task.wait(0.6)
-check(w4.invokeHandlers.ClaimBall(R, "Supernova") ~= true, "a dispenser-only ball cannot be claimed")
-task.wait(0.3)
-local changed = w4.invokeHandlers.SetLoadoutSlot(R, "Verity", 1)
+check(won ~= "Tung" and won ~= "Verity" and won ~= "SixSeven", "the normal dispenser gives no brainrot ball")
+local again = w4.invokeHandlers.DispenseBall(R, 2, "Normal")
+check(again == won and totalOf(R) == 4, "repeating the same request never gives a second ball")
+check(R:GetAttribute("Coins") == 0, "a free turn costs no coins")
+check(w4.invokeHandlers.ClaimBall == nil, "there is no store claim any more")
 check(
-	changed == true and serde.decode("json", R:GetAttribute("BallLoadout"))[1] == "Verity",
+	w4.invokeHandlers.DispenseBall(R, 3, "Brainrot") == nil and totalOf(R) == 4,
+	"the brainrot dispenser refuses a player who is at the other machine"
+)
+w4.moveTo(R, lobby4.Dispensers.Brainrot.PrimaryPart.CFrame.Position + roblox.Vector3.new(0, 0, 6))
+local brainrot = w4.invokeHandlers.DispenseBall(R, 4, "Brainrot")
+check(
+	(brainrot == "Tung" or brainrot == "Verity" or brainrot == "SixSeven") and totalOf(R) == 5,
+	"the brainrot dispenser gives a brainrot ball"
+)
+check(w4.invokeHandlers.DispenseBall(R, 5, "Nope") == nil, "an unknown dispenser is refused")
+task.wait(0.3)
+local changed = w4.invokeHandlers.SetLoadoutSlot(R, brainrot, 1)
+check(
+	changed == true and serde.decode("json", R:GetAttribute("BallLoadout"))[1] == brainrot,
 	"an owned ball can be equipped"
 )
 task.wait(0.3)

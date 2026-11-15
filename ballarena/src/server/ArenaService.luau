@@ -246,6 +246,7 @@ local function startMatch(arenaId: number, playerA: Player, playerB: Player)
 			return Workspace:GetServerTimeNow()
 		end,
 		rng = Random.new(rng:NextInteger(1, 2147483646)),
+		resultId = game:GetService("HttpService"):GenerateGUID(false),
 		config = Config,
 		abilities = Abilities,
 		modules = { CombatSim = CombatSim, Sampling = Sampling, MatchRules = MatchRules },

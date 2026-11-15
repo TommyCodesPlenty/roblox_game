@@ -119,6 +119,16 @@ function Harness.newWorld(opts)
 				return changeSignal(self, "event", event)
 			end)
 		end
+		roblox.implementMethod("Sound", "Play", function(self)
+			table.insert(Harness.current.soundsPlayed, self.Name)
+		end)
+		roblox.implementMethod("Sound", "Stop", function() end)
+		roblox.implementProperty("BindableEvent", "Event", function(self)
+			return changeSignal(self, "event", "Event")
+		end)
+		roblox.implementMethod("BindableEvent", "Fire", function(self, ...)
+			changeSignal(self, "event", "Event"):Fire(...)
+		end)
 		roblox.implementMethod("SoundService", "PlayLocalSound", function(_, sound)
 			table.insert(Harness.current.soundsPlayed, sound.Name)
 		end)
@@ -271,6 +281,11 @@ function Harness.newWorld(opts)
 	end
 	function HttpService:JSONDecode(text)
 		return serde.decode("json", text)
+	end
+	local guids = 0
+	function HttpService:GenerateGUID()
+		guids += 1
+		return string.format("00000000-0000-0000-0000-%012d", guids)
 	end
 
 	local ProximityPromptService = { PromptTriggered = Signal.new() }

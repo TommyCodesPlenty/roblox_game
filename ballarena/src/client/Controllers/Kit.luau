@@ -4,7 +4,7 @@
 	  colours       Kit.C.<name>, read from Config.Theme
 	  builders      label (chunky white text with a thick dark outline), button (big,
 	                rounded, outlined, bounces when pressed), window (pop-in panel with a
-	                title and a round close button), coin (the gold coin icon)
+	                title and a round close button), coin (the golden ball coin icon)
 	  animations    pop, shake
 	  celebrations  confetti, starBurst, flyCoins (coins fly to the coin counter)
 	  sounds        Kit.sound("Click"), from Config.Sounds
@@ -214,7 +214,7 @@ function Kit.setEnabled(button: TextButton, enabled: boolean, color: Color3?)
 		else Color3.fromRGB(150, 162, 190)
 end
 
--- The gold coin.
+-- The coin: a golden ball.
 function Kit.coin(parent: Instance?, size: number): Frame
 	local coin = Kit.make("Frame", nil, {
 		Name = "Coin",
@@ -232,13 +232,16 @@ function Kit.coin(parent: Instance?, size: number): Frame
 		BorderSizePixel = 0,
 	})
 	Kit.corner(inner, size)
-	Kit.label(inner, {
-		Text = "★",
-		Color = Color3.fromRGB(255, 170, 30),
-		MaxText = size,
-		Outline = false,
-		Size = UDim2.fromScale(1, 1),
+	-- A small shine, so it reads as a golden ball
+	local shine = Kit.make("Frame", coin, {
+		Name = "Shine",
+		Position = UDim2.fromScale(0.2, 0.16),
+		Size = UDim2.fromScale(0.26, 0.2),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+		BackgroundTransparency = 0.25,
+		BorderSizePixel = 0,
 	})
+	Kit.corner(shine, size)
 	coin.Parent = parent
 	return coin
 end

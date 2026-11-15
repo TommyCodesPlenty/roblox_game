@@ -354,8 +354,7 @@ function BallCard.detail(parent: Instance?, emptyText: string?)
 		chance.Text = (info and info.note)
 			or (
 				if odds
-					then string.format("Dispenser chance: %.2f%%", odds * 100)
-					elseif def.freeClaim then "Free at the Ball Store"
+					then string.format("%s chance: %.2f%%", (info and info.source) or "Dispenser", odds * 100)
 					else ""
 			)
 		if shownId ~= def.id then

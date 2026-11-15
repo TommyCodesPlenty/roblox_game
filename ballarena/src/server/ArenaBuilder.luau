@@ -2,7 +2,7 @@
 	ArenaBuilder: builds the sunny island world and the 10 identical numbered arenas in
 	Workspace from Config.Layout, out of plain SmoothPlastic parts (see Build.luau).
 
-	The world: a long grassy hub island with the spawn plaza, store, dispenser and ball
+	The world: a long grassy hub island with the spawn plaza, the dispensers and ball
 	showcase (LobbyExtension), and one small island per arena, linked to the hub by a
 	wooden bridge. The islands float on a sea of clouds. The cloud sea is solid, so
 	nobody can fall out of the world: step off an island and you just hop back up.

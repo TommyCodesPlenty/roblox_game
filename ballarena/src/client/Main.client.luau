@@ -10,7 +10,6 @@ local order = {
 	"RenderController",
 	"AimController",
 	"UIController",
-	"StoreController",
 	"EconomyUI",
 	"InventoryController",
 }

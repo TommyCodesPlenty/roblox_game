@@ -1,10 +1,12 @@
 --[[
-	Dispenser: the Ball Dispenser stall, a big toy capsule machine. A red cabinet, a
+	Dispenser: a ball dispenser stall, a big toy capsule machine. A coloured cabinet, a
 	clear globe full of capsules (one per ball you can win, in that ball's colour), a
-	sign with the price and a console you walk up to.
+	sign with the price and a console you walk up to. One is built per pool in
+	Economy.Pools (Normal and Brainrot).
 
 	Names other scripts rely on (do not rename):
-	  BallDispenser.PrimaryPart ("Console") with the "OpenBallDispenser" prompt.
+	  The model is named after its pool and has the attribute PoolId.
+	  Its PrimaryPart ("Console") holds the "OpenBallDispenser" prompt (attribute PoolId).
 	  The console faces +Z; "Go to dispenser" puts the player 6 studs in front of it.
 ]]
 
@@ -18,16 +20,38 @@ local Dispenser = {}
 
 local WHITE = Color3.new(1, 1, 1)
 
-function Dispenser.PriceText(): string
-	return if Economy.RollCost == 0 then "FREE!" else `{Economy.RollCost} COINS`
+local LOOKS = {
+	Normal = {
+		cabinet = "Red",
+		platform = "Purple",
+		console = "Blue",
+		flag = "Green",
+		title = "BALL DISPENSER",
+	},
+	Brainrot = {
+		cabinet = "Purple",
+		platform = "Pink",
+		console = "Orange",
+		flag = "Pink",
+		title = "BRAINROT DISPENSER",
+	},
+}
+
+function Dispenser.PriceText(poolId: string?): string
+	local cost = Economy.GetCost(poolId)
+	return if cost == 0 then "FREE!" else `{cost} COINS`
 end
 
-function Dispenser.Build(parent: Instance, position: Vector3?)
+function Dispenser.Build(parent: Instance, poolId: string?, position: Vector3?)
+	local pool = poolId or "Normal"
+	local definition = Economy.Pools[pool]
+	local look = LOOKS[pool] or LOOKS.Normal
 	local model = Instance.new("Model")
-	model.Name = "BallDispenser"
+	model.Name = pool
+	model:SetAttribute("PoolId", pool)
 	model.Parent = parent
-	local origin = position or Vector3.new(36, 0, -11)
-	local red = Build.color("Red")
+	local origin = position or Vector3.new(if pool == "Brainrot" then -36 else 36, 0, -11)
+	local red = Build.color(look.cabinet)
 	local yellow = Build.color("Yellow")
 
 	local function at(x: number, y: number, z: number): Vector3
@@ -40,7 +64,7 @@ function Dispenser.Build(parent: Instance, position: Vector3?)
 		20,
 		0.5,
 		at(0, 0.25, 1),
-		Build.color("Purple"):Lerp(WHITE, 0.35),
+		Build.color(look.platform):Lerp(WHITE, 0.35),
 		{ CastShadow = false }
 	)
 	Build.disc(
@@ -65,10 +89,10 @@ function Dispenser.Build(parent: Instance, position: Vector3?)
 		Build.color("Blue"):Lerp(WHITE, 0.6),
 		{ Transparency = 0.6 }
 	)
-	local ids = Economy.GetPool(Config.Balls)
+	local ids = Economy.GetPool(Config.Balls, pool)
 	for i, id in ids do
 		local angle = (i - 1) / #ids * math.pi * 2
-		local ring = if i % 2 == 0 then 2.6 else 1.5
+		local ring = if #ids <= 4 then 1.8 elseif i % 2 == 0 then 2.6 else 1.5
 		local y = 8.3 + (i % 3) * 1.25
 		Build.ball(
 			model,
@@ -101,11 +125,12 @@ function Dispenser.Build(parent: Instance, position: Vector3?)
 		"Console",
 		Vector3.new(8, 2.4, 0.5),
 		at(0, 4.4, 3.2),
-		Build.color("Blue"),
+		Build.color(look.console),
 		{ CanCollide = false }
 	)
 	Build.deco(model, "ConsoleBack", Vector3.new(8.8, 3.2, 0.3), at(0, 4.4, 3.0), WHITE)
-	local text = Build.sign(console, Enum.NormalId.Back, "BALL DISPENSER\n" .. Dispenser.PriceText(), yellow)
+	local text =
+		Build.sign(console, Enum.NormalId.Back, look.title .. "\n" .. Dispenser.PriceText(pool), yellow)
 	text.Name = "Title"
 
 	-- A flag sign on top so it can be found from far away
@@ -114,15 +139,21 @@ function Dispenser.Build(parent: Instance, position: Vector3?)
 		"Flag",
 		Vector3.new(10, 2.6, 0.5),
 		at(0, 18.6, 0),
-		Build.color("Green"),
+		Build.color(look.flag),
 		{ CanCollide = false, CastShadow = false }
 	)
 	Build.deco(model, "FlagPole", Vector3.new(0.4, 2, 0.4), at(0, 17, 0), WHITE)
-	Build.sign(flag, Enum.NormalId.Back, "WIN A BALL!", WHITE)
+	Build.sign(
+		flag,
+		Enum.NormalId.Back,
+		if pool == "Brainrot" then "WIN A BRAINROT!" else "WIN A BALL!",
+		WHITE
+	)
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "OpenBallDispenser"
-	prompt.ObjectText = "Ball Dispenser"
+	prompt.ObjectText = definition.name
+	prompt:SetAttribute("PoolId", pool)
 	prompt.ActionText = "View prizes"
 	prompt.MaxActivationDistance = 12
 	prompt.RequiresLineOfSight = false

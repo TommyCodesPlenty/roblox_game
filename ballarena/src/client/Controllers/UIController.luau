@@ -741,9 +741,9 @@ local function updateBanner(m)
 		big, bigColor = t, c
 		local s = m.matchResult.score or m.score
 		sub = `Final score {s[1]} - {s[2]}`
-		if m.matchResult.outcome == m.mySide then
-			local economy = require(game.ReplicatedStorage.BallArena.Economy)
-			sub ..= `  ·  +{economy.CoinsPerWin} coins`
+		local earned = m.matchResult.coins and m.matchResult.coins[m.mySide] or 0
+		if earned > 0 then
+			sub ..= `  ·  +{earned} coins`
 		end
 		if m.matchResult.reason == "forfeit" then
 			sub ..= "  (opponent left)"

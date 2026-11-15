@@ -3,15 +3,16 @@
 
 	  Coin counter   bottom right. Coins you earn fly into it and the number pops.
 	  Daily Goals    three goals a day, each with a progress bar and a coin reward.
-	  Ball Dispenser the capsule machine: press Dispense, the capsule shakes, and the
+	  Dispensers     two capsule machines (Economy.Pools: Normal and Brainrot). Press
+	                 Dispense: the prize strip scrolls (RewardRevealController), then the
 	                 ball you won pops out with stars (and confetti for the rare ones).
 	                 Every prize is listed with its chance and how many you own, and
 	                 "Open my bag" takes you straight to the new ball in the Ball Bag.
 	  Shop           Robux passes (coming soon).
 
 	How the coins flow (numbers live in Shared/Economy and Shared/Daily):
-	  earn   +Economy.CoinsPerWin for every match win, plus the daily goal rewards
-	  spend  Economy.RollCost per dispenser turn (0 while testing, shown as FREE)
+	  earn   Economy.MatchReward for every match (win, loss or draw), plus daily goals
+	  spend  the dispenser's cost per turn (0 while testing, shown as FREE)
 	The server owns all of it: this file only shows the Coins / BallInventory /
 	DailyGoals attributes the server sets, and asks the server to dispense.
 ]]
@@ -30,6 +31,7 @@ local Economy = require(Shared.Economy)
 local Daily = require(Shared.Daily)
 local Stats = require(Shared.BallStats)
 local Visuals = require(Shared.BallVisuals)
+local Reveal = require(script.Parent.RewardRevealController)
 
 local EconomyUI = {}
 local C = Kit.C
@@ -54,8 +56,12 @@ function EconomyUI.Start()
 	local pg = player:WaitForChild("PlayerGui")
 	local remote = Shared:WaitForChild("DispenseBall")
 	local balls = State.Config.Balls
-	local odds, pool = Economy.GetOdds(balls)
-	local priceText = if Economy.RollCost == 0 then "FREE" else formatCoins(Economy.RollCost)
+	local activePool = "Normal"
+	local poolOdds, poolIds = {}, {}
+	for poolId in Economy.Pools do
+		poolOdds[poolId], poolIds[poolId] = Economy.GetOdds(balls, poolId)
+	end
+	Reveal.Start()
 
 	local gui = Kit.make("ScreenGui", pg, {
 		Name = "BallEconomyUI",
@@ -72,14 +78,14 @@ function EconomyUI.Start()
 		Name = "Dock",
 		AnchorPoint = Vector2.one,
 		Position = UDim2.new(1, -14, 1, -14),
-		Size = UDim2.fromOffset(214, 250),
+		Size = UDim2.fromOffset(214, 306),
 		BackgroundTransparency = 1,
 	})
 	Kit.autoScale(dock)
 	local navigation = Kit.make(
 		"Frame",
 		dock,
-		{ Name = "Navigation", Size = UDim2.fromOffset(214, 164), BackgroundTransparency = 1 }
+		{ Name = "Navigation", Size = UDim2.fromOffset(214, 220), BackgroundTransparency = 1 }
 	)
 	local goalsButton = Kit.button(navigation, {
 		Name = "Goals",
@@ -93,13 +99,21 @@ function EconomyUI.Start()
 		Text = "Ball Dispenser",
 		Position = UDim2.fromOffset(0, 56),
 		Size = UDim2.fromOffset(214, 48),
+		Color = C.Red,
+		Sound = "Open",
+	})
+	local brainrotButton = Kit.button(navigation, {
+		Name = "BrainrotDispenser",
+		Text = "Brainrot Dispenser",
+		Position = UDim2.fromOffset(0, 112),
+		Size = UDim2.fromOffset(214, 48),
 		Color = C.Purple,
 		Sound = "Open",
 	})
 	local premiumButton = Kit.button(navigation, {
 		Name = "RobuxShop",
 		Text = "Shop",
-		Position = UDim2.fromOffset(0, 112),
+		Position = UDim2.fromOffset(0, 168),
 		Size = UDim2.fromOffset(214, 48),
 		Color = C.Action,
 		Sound = "Open",
@@ -107,7 +121,7 @@ function EconomyUI.Start()
 
 	local wallet = Kit.make("Frame", dock, {
 		Name = "Wallet",
-		Position = UDim2.fromOffset(0, 176),
+		Position = UDim2.fromOffset(0, 232),
 		Size = UDim2.fromOffset(214, 72),
 		BackgroundColor3 = C.Panel,
 		BorderSizePixel = 0,
@@ -141,7 +155,7 @@ function EconomyUI.Start()
 	})
 	local gain = Kit.label(dock, {
 		Name = "CoinChange",
-		Position = UDim2.fromOffset(-120, 190),
+		Position = UDim2.fromOffset(-120, 246),
 		Size = UDim2.fromOffset(120, 40),
 		MaxText = 30,
 		Align = "Right",
@@ -289,11 +303,19 @@ function EconomyUI.Start()
 		Name = "PrizesTitle",
 		Text = "PRIZES AND YOUR CHANCES  ·  tap one to see what it does",
 		Position = UDim2.fromOffset(4, 210),
-		Size = UDim2.fromOffset(684, 22),
+		Size = UDim2.fromOffset(470, 22),
 		MaxText = 16,
 		Align = "Left",
 		Color = C.Highlight,
 		Outline = 2,
+	})
+	local reduced = Kit.button(dispenserPage, {
+		Name = "ReducedMotion",
+		Text = "",
+		Position = UDim2.fromOffset(482, 206),
+		Size = UDim2.fromOffset(210, 28),
+		Color = C.PanelDark,
+		MaxText = 14,
 	})
 	local list = Kit.make("ScrollingFrame", dispenserPage, {
 		Name = "BallList",
@@ -323,7 +345,11 @@ function EconomyUI.Start()
 	local shown = nil -- { def, won } : what the stage shows
 	local tiles = {}
 	local render
-	for i, id in BallCard.sortedIds(pool) do
+	local allIds = {}
+	for id in balls do
+		table.insert(allIds, id)
+	end
+	for i, id in BallCard.sortedIds(allIds) do
 		local tile = BallCard.tile(list, balls[id], i)
 		tiles[id] = tile
 		tile.button.Activated:Connect(function()
@@ -523,16 +549,16 @@ function EconomyUI.Start()
 		end
 		previousCoins = coins
 
-		local shop = pg:FindFirstChild("BallStoreUI")
 		local inventory = pg:FindFirstChild("BallInventoryUI")
-		local covered = shade.Visible
-			or (shop and shop.Enabled)
-			or (inventory and inventory:GetAttribute("Open"))
+		local covered = shade.Visible or (inventory and inventory:GetAttribute("Open"))
 		navigation.Visible = not State.InMatch() and not player:GetAttribute("LoadoutLocked") and not covered
 		wallet.Visible = not covered or mode == "dispenser"
 
 		local goals, isPremium, dispenser = mode == "goals", mode == "robux", mode == "dispenser"
-		title.Text = if isPremium then "Shop" elseif goals then "Daily Goals" else "Ball Dispenser"
+		title.Text = if isPremium
+			then "Shop"
+			elseif goals then "Daily Goals"
+			else Economy.Pools[activePool].name
 		goalsPage.Visible = goals
 		dispenserPage.Visible = dispenser
 		premium.Visible = isPremium
@@ -570,7 +596,7 @@ function EconomyUI.Start()
 			elseif goals then "New goals every day at 00:00 UTC. Rewards are paid automatically."
 			elseif
 				ready
-			then `You have {formatCoins(coins)} coins  ·  +{Economy.CoinsPerWin} for every match you win`
+			then `You have {formatCoins(coins)} coins  ·  Win +{Economy.CoinsPerWin}  ·  Loss or draw +{Economy.CoinsPerLoss}`
 			else "Loading your coins..."
 		if player:GetAttribute("SaveMode") == "Temporary" and not isPremium then
 			balance.Text ..= "  ·  not saving this session"
@@ -578,14 +604,20 @@ function EconomyUI.Start()
 
 		-- Dispenser
 		local counts = decode(player:GetAttribute("BallInventory"))
+		local odds = poolOdds[activePool]
+		local cost = Economy.GetCost(activePool)
+		if shown and not odds[shown.def.id] then
+			shown = nil -- that ball belongs to the other dispenser
+		end
 		for id, tile in tiles do
 			local count = counts[id] or 0
-			tile.corner.Text = string.format("%.1f%%", odds[id] * 100)
+			tile.button.Visible = odds[id] ~= nil
+			tile.corner.Text = string.format("%.1f%%", (odds[id] or 0) * 100)
 			tile.tag.Text = if count > 0 then `OWNED x{count}` else string.upper(balls[id].rarity)
 			tile.tag.TextColor3 = if count > 0 then C.Action else tile.rarity
 			tile.select(shown ~= nil and shown.def.id == id)
 		end
-		local remaining = math.max(0, Economy.RollCost - (coins or 0))
+		local remaining = math.max(0, cost - (coins or 0))
 		local def = shown and shown.def
 		capsule.Visible = busy or def == nil
 		reveal.Visible = not busy and def ~= nil
@@ -611,7 +643,9 @@ function EconomyUI.Start()
 				sub.Text = Stats.Summary(def)
 			end
 		else
-			headline.Text = "Win a random ball!"
+			headline.Text = if activePool == "Brainrot"
+				then "Win a random brainrot ball!"
+				else "Win a random ball!"
 			sub.Text =
 				"Every turn gives you one ball, and it goes straight into your bag. Rarer balls are harder to get."
 			disc.BackgroundColor3 = C.White
@@ -622,26 +656,35 @@ function EconomyUI.Start()
 			sub.Text =
 				`You need {formatCoins(remaining)} more coins. Win matches and finish daily goals to earn them.`
 		end
-		local enabled = not busy and ready and remaining == 0
+		local enabled = not busy
+			and not Reveal.IsBusy()
+			and not State.InMatch()
+			and not player:GetAttribute("LoadoutLocked")
+			and ready
+			and remaining == 0
 		Kit.setText(
 			action,
 			if busy
 				then "Dispensing..."
-				elseif Economy.RollCost == 0 then "Dispense  ·  FREE"
-				else `Dispense  ·  {priceText} coins`
+				elseif cost == 0 then "Dispense  ·  FREE"
+				else `Dispense  ·  {formatCoins(cost)} coins`
 		)
+		Kit.setText(reduced, "Reduced motion: " .. (if Reveal.ReducedMotion() then "On" else "Off"))
 		Kit.setEnabled(action, enabled, C.Action)
 	end
 
-	local function setMode(nextMode: string?)
+	local function setMode(nextMode: string?, poolId: string?)
+		if poolId and Economy.Pools[poolId] then
+			activePool = poolId
+		end
+		if not nextMode and busy then
+			Reveal.Cancel()
+		end
+		if nextMode == "dispenser" and (State.InMatch() or player:GetAttribute("LoadoutLocked")) then
+			return
+		end
 		mode = nextMode
 		message = nil
-		if nextMode then
-			local store = pg:FindFirstChild("BallStoreUI")
-			if store then
-				store.Enabled = false
-			end
-		end
 		window.open(mode ~= nil)
 		list.CanvasPosition = Vector2.zero
 		render()
@@ -652,29 +695,42 @@ function EconomyUI.Start()
 		setMode("robux")
 	end)
 	local travelling = false
-	travelButton.Activated:Connect(function()
+	local function travel(poolId: string, button: TextButton, text: string)
 		if travelling then
 			return
 		end
 		travelling = true
-		Kit.setText(travelButton, "Travelling...")
+		Kit.setText(button, "Travelling...")
 		local ok, success, response = pcall(function()
-			return Shared:WaitForChild("TravelToDispenser"):InvokeServer()
+			return Shared:WaitForChild("TravelToDispenser"):InvokeServer(poolId)
 		end)
 		travelling = false
-		Kit.setText(travelButton, "Ball Dispenser")
+		Kit.setText(button, text)
 		if ok and success and not State.InMatch() then
-			setMode("dispenser")
+			setMode("dispenser", poolId)
 		else
 			travelStatus.Text = if ok
 				then response or "Try again shortly."
 				else "Travel is unavailable. Try again."
 			travelStatus.Visible = true
-			Kit.shake(travelButton)
+			Kit.shake(button)
 			task.delay(3, function()
 				travelStatus.Visible = false
 			end)
 		end
+	end
+	travelButton.Activated:Connect(function()
+		travel("Normal", travelButton, "Ball Dispenser")
+	end)
+	brainrotButton.Activated:Connect(function()
+		travel("Brainrot", brainrotButton, "Brainrot Dispenser")
+	end)
+	reduced.Activated:Connect(function()
+		Reveal.SetReducedMotion(not Reveal.ReducedMotion())
+		render()
+	end)
+	Reveal.OnPreferenceChanged(function()
+		render()
 	end)
 	shade.Activated:Connect(function()
 		setMode(nil)
@@ -687,6 +743,9 @@ function EconomyUI.Start()
 	shade:GetPropertyChangedSignal("Visible"):Connect(function()
 		if not shade.Visible then
 			mode = nil
+			if busy then
+				Reveal.Cancel()
+			end
 		end
 		render()
 	end)
@@ -707,18 +766,23 @@ function EconomyUI.Start()
 	end)
 
 	action.Activated:Connect(function()
-		if mode ~= "dispenser" or busy then
+		if
+			mode ~= "dispenser"
+			or busy
+			or Reveal.IsBusy()
+			or State.InMatch()
+			or player:GetAttribute("LoadoutLocked")
+		then
 			return
 		end
-		if (player:GetAttribute("Coins") or 0) < Economy.RollCost then
+		if (player:GetAttribute("Coins") or 0) < Economy.GetCost(activePool) then
 			Kit.shake(action)
 			return
 		end
 		busy = true
 		message = nil
 		render()
-		local startedAt = os.clock()
-		-- The capsule rattles and changes colour while the server decides
+		-- The capsule rattles and changes colour until the prize strip has finished
 		task.spawn(function()
 			local colors = { C.Red, C.Blue, C.Purple, C.Yellow, C.Pink, C.Green }
 			local step = 0
@@ -726,17 +790,14 @@ function EconomyUI.Start()
 				step += 1
 				paintCapsule(colors[step % #colors + 1])
 				capsule.Rotation = if step % 2 == 0 then 12 else -12
-				Kit.sound("Tick", 1 + step * 0.06)
 				task.wait(0.11)
 			end
 			capsule.Rotation = 0
 			paintCapsule(C.Red)
 		end)
-		local ok, id, response = pcall(remote.InvokeServer, remote)
-		local left = 0.9 - (os.clock() - startedAt)
-		if left > 0 then
-			task.wait(left)
-		end
+		-- Asks the server (one grant per request number) and plays the prize strip.
+		-- It returns when the player has seen the prize or closed the strip.
+		local ok, id, response = pcall(Reveal.Dispense, remote, activePool)
 		busy = false
 		local def = ok and balls[id]
 		if def and mode == "dispenser" then
@@ -768,7 +829,7 @@ function EconomyUI.Start()
 	end)
 	ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 		if who == player and prompt.Name == "OpenBallDispenser" and not State.InMatch() then
-			setMode("dispenser")
+			setMode("dispenser", prompt:GetAttribute("PoolId") or "Normal")
 		end
 	end)
 	for _, attribute in { "Coins", "BallInventory", "SaveMode", "DailyGoals" } do
@@ -782,9 +843,7 @@ function EconomyUI.Start()
 		end
 	end)
 	local function watchStore(store)
-		if store.Name == "BallStoreUI" then
-			store:GetPropertyChangedSignal("Enabled"):Connect(render)
-		elseif store.Name == "BallInventoryUI" then
+		if store.Name == "BallInventoryUI" then
 			store:GetAttributeChangedSignal("Open"):Connect(render)
 		end
 	end

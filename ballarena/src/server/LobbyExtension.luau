@@ -1,13 +1,12 @@
 --[[
 	LobbyExtension: everything on the hub island. A cheerful plaza where players spawn,
-	with the Ball Store and the Ball Dispenser as colourful market stalls, a showcase
-	of every ball on pedestals, and benches, trees and flowers.
+	with the two ball dispensers as colourful capsule-machine stalls, a showcase of
+	every ball on pedestals, and benches, trees and flowers. There is no store: every
+	ball comes from a dispenser.
 
 	Names other scripts rely on (do not rename):
 	  MainLobby                      the model returned by Build
-	  MainLobby.ShopArea             invisible box: you must stand in it to use the store
-	  MainLobby.StoreInteraction     the counter, with the "OpenBallStore" prompt
-	  MainLobby.BallDispenser        built by Dispenser.luau
+	  MainLobby.Dispensers.<poolId>  one machine per pool, built by Dispenser.luau
 	  MainLobby.Showcase.<ballId>    pedestals; clients draw the toy balls on top
 ]]
 
@@ -22,124 +21,10 @@ local LobbyExtension = {}
 
 local WHITE = Color3.new(1, 1, 1)
 
-LobbyExtension.StorePosition = Vector3.new(-36, 0, -10)
-LobbyExtension.DispenserPosition = Vector3.new(36, 0, -11)
-
--- A striped awning: alternating coloured and white strips, tilted towards the front.
-local function awning(parent: Instance, centre: Vector3, width: number, depth: number, color: Color3)
-	local strips = 8
-	local w = width / strips
-	for i = 1, strips do
-		local x = centre.X - width / 2 + (i - 0.5) * w
-		Build.deco(
-			parent,
-			"Awning",
-			Vector3.new(w, 0.5, depth),
-			CFrame.new(x, centre.Y, centre.Z) * CFrame.Angles(math.rad(14), 0, 0),
-			if i % 2 == 0 then WHITE else color
-		)
-		Build.ball(
-			parent,
-			"AwningScallop",
-			w,
-			Vector3.new(x, centre.Y - depth * 0.13, centre.Z + depth / 2),
-			if i % 2 == 0 then WHITE else color
-		)
-	end
-end
-
-local function buildStore(model: Model)
-	local o = LobbyExtension.StorePosition
-	local blue = Build.color("Blue")
-	Build.deco(
-		model,
-		"StoreMat",
-		Vector3.new(30, 0.14, 20),
-		o + Vector3.new(0, 0.07, 4),
-		Build.color("Pink"):Lerp(WHITE, 0.4)
-	)
-	-- Back wall with shelves of toy balls
-	Build.part(
-		model,
-		"StoreBack",
-		Vector3.new(26, 11, 1.2),
-		o + Vector3.new(0, 5.5, -6),
-		Build.color("Yellow"):Lerp(WHITE, 0.35)
-	)
-	for row = 0, 1 do
-		Build.deco(
-			model,
-			"StoreShelf",
-			Vector3.new(22, 0.5, 2),
-			o + Vector3.new(0, 5 + row * 3, -4.6),
-			Build.color("Wood")
-		)
-		for i = 0, 5 do
-			local names = { "Red", "Blue", "Green", "Purple", "Orange", "Pink" }
-			Build.ball(
-				model,
-				"ShelfBall",
-				1.8,
-				o + Vector3.new(-9 + i * 3.6, 6.15 + row * 3, -4.6),
-				Build.color(names[(i + row * 2) % 6 + 1])
-			)
-		end
-	end
-	for _, sx in { -1, 1 } do
-		Build.disc(
-			model,
-			"StorePost",
-			1.2,
-			12,
-			o + Vector3.new(sx * 12.6, 6, 0.5),
-			WHITE,
-			{ CastShadow = false }
-		)
-		Build.ball(model, "StorePostTop", 2, o + Vector3.new(sx * 12.6, 12.4, 0.5), Build.color("Yellow"))
-	end
-	awning(model, o + Vector3.new(0, 11.4, -1.5), 28, 10, Build.color("Red"))
-	local sign = Build.part(
-		model,
-		"StoreSign",
-		Vector3.new(20, 4.2, 0.8),
-		CFrame.new(o + Vector3.new(0, 14.6, 1)) * CFrame.Angles(0, math.pi, 0),
-		blue,
-		{ CanCollide = false }
-	)
-	Build.deco(model, "StoreSignBack", Vector3.new(21.2, 5.4, 0.5), o + Vector3.new(0, 14.6, 0.7), WHITE)
-	Build.sign(sign, Enum.NormalId.Front, "BALL STORE", Build.color("Yellow"))
-
-	-- The counter you walk up to
-	local counter =
-		Build.part(model, "StoreInteraction", Vector3.new(16, 3.2, 3), o + Vector3.new(0, 1.6, 0.5), blue)
-	Build.deco(model, "CounterTop", Vector3.new(17, 0.5, 3.8), o + Vector3.new(0, 3.4, 0.5), WHITE)
-	local offer = Build.part(
-		model,
-		"StoreOffer",
-		Vector3.new(11, 1.9, 0.3),
-		CFrame.new(o + Vector3.new(0, 1.7, 2.1)) * CFrame.Angles(0, math.pi, 0),
-		Build.color("Green"),
-		{ CanCollide = false }
-	)
-	Build.sign(offer, Enum.NormalId.Front, "4 FREE BALLS!", WHITE)
-	local prompt = Instance.new("ProximityPrompt")
-	prompt.Name = "OpenBallStore"
-	prompt.ActionText = "Browse store"
-	prompt.ObjectText = "Ball Store"
-	prompt.MaxActivationDistance = 12
-	prompt.HoldDuration = 0
-	prompt.RequiresLineOfSight = false
-	prompt.Parent = counter
-
-	Build.part(
-		model,
-		"ShopArea",
-		Vector3.new(34, 18, 26),
-		o + Vector3.new(0, 8, 5),
-		WHITE,
-		{ Transparency = 1, CanCollide = false, CanTouch = false, CanQuery = false, CastShadow = false }
-	)
-end
+LobbyExtension.DispenserPositions = {
+	Normal = Vector3.new(36, 0, -11),
+	Brainrot = Vector3.new(-36, 0, -11),
+}
 
 local function buildPlaza(model: Model, root: Instance)
 	-- A big round plaza with a star in the middle
@@ -202,34 +87,6 @@ local function buildPlaza(model: Model, root: Instance)
 			Build.color("Path")
 		)
 	end
-
-	-- How to play, on a friendly board behind the plaza
-	local board = Build.part(
-		model,
-		"QuickStart",
-		Vector3.new(24, 9, 0.8),
-		CFrame.new(0, 7.5, -15) * CFrame.Angles(0, math.pi, 0),
-		Build.color("Purple")
-	)
-	Build.deco(model, "QuickStartBack", Vector3.new(25.4, 10.4, 0.5), Vector3.new(0, 7.5, -15.3), WHITE)
-	for _, sx in { -1, 1 } do
-		Build.disc(
-			model,
-			"BoardPost",
-			1,
-			3.4,
-			Vector3.new(sx * 9, 1.7, -15),
-			Build.color("Wood"),
-			{ CastShadow = false }
-		)
-	end
-	Build.sign(
-		board,
-		Enum.NormalId.Front,
-		"HOW TO PLAY\n1. Stand on a green pad\n2. Pick a ball and aim\n3. First to 2 rounds wins!",
-		WHITE,
-		24
-	)
 end
 
 -- Every ball on its own pedestal, in rarity order. Clients draw the toy balls.
@@ -401,10 +258,15 @@ function LobbyExtension.Build(root: Instance)
 	model.Name = "MainLobby"
 	model.Parent = root
 	buildPlaza(model, root)
-	buildStore(model)
 	buildShowcase(model)
 	buildScenery(model)
-	require(script.Parent.Dispenser).Build(model, LobbyExtension.DispenserPosition)
+	local holders = Instance.new("Folder")
+	holders.Name = "Dispensers"
+	holders.Parent = model
+	local Dispenser = require(script.Parent.Dispenser)
+	for _, poolId in Economy.PoolOrder do
+		Dispenser.Build(holders, poolId, LobbyExtension.DispenserPositions[poolId])
+	end
 	return model
 end
 

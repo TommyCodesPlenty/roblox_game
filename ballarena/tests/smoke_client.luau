@@ -77,7 +77,7 @@ do
 end
 net.Parent = rs
 -- RemoteFunctions the server would have created, answered by a pretend server
-for _, name in { "DispenseBall", "TravelToDispenser", "ClaimBall", "SetLoadoutSlot" } do
+for _, name in { "DispenseBall", "TravelToDispenser", "SetLoadoutSlot" } do
 	local r = Instance.new("RemoteFunction")
 	r.Name = name
 	r.Parent = rs.BallArena
@@ -86,7 +86,8 @@ local invoked = {}
 world.onInvokeServer = function(name, ...)
 	table.insert(invoked, { name, ... })
 	if name == "DispenseBall" then
-		return "Spark"
+		local sequence, poolId = ...
+		return "Spark", { id = "Spark", pool = poolId, sequence = sequence, count = 1, saved = true }
 	end
 	return true, nil
 end
@@ -143,34 +144,61 @@ check(ui.Lobby.Visible == true, "lobby instructions shown outside a match")
 ---------------------------------------------------------------------------
 print("Lobby menus")
 local pg = me.PlayerGui
-local economy, bagGui, storeGui =
-	pg:FindFirstChild("BallEconomyUI"), pg:FindFirstChild("BallInventoryUI"), pg:FindFirstChild("BallStoreUI")
-check(economy ~= nil and bagGui ~= nil and storeGui ~= nil, "economy, bag and store menus built")
+local economy, bagGui = pg:FindFirstChild("BallEconomyUI"), pg:FindFirstChild("BallInventoryUI")
+local revealGui = pg:FindFirstChild("BallRewardRevealUI")
+check(economy ~= nil and bagGui ~= nil and revealGui ~= nil, "economy, bag and prize reveal menus built")
+check(pg:FindFirstChild("BallStoreUI") == nil, "there is no store menu")
 check(#world.warnings == 0, "no errors while building the menus: " .. table.concat(world.warnings, " | "))
-if economy and bagGui and storeGui then
+if economy and bagGui and revealGui then
 	me:SetAttribute("Coins", 1250)
 	task.wait()
 	check(economy.Dock.Wallet.Amount.Text == "1,250", "coin counter shows the coins with a comma")
 	check(pg:FindFirstChild("BallArenaJuice") ~= nil, "coins fly to the counter when coins are earned")
 
 	-- Dispenser: walk up, press Dispense, the ball is revealed
-	world.fakes.ProximityPromptService.PromptTriggered:Fire({ Name = "OpenBallDispenser" }, me)
+	local machinePrompt = Instance.new("ProximityPrompt")
+	machinePrompt.Name = "OpenBallDispenser"
+	machinePrompt:SetAttribute("PoolId", "Normal")
+	world.fakes.ProximityPromptService.PromptTriggered:Fire(machinePrompt, me)
 	task.wait()
 	local panel = economy.Backdrop.Panel
 	check(
-		economy.Backdrop.Visible and panel.Title.Text == "Ball Dispenser",
+		economy.Backdrop.Visible and panel.Title.Text == "Normal Ball Dispenser",
 		"dispenser window opens at the machine"
 	)
 	local prizes = 0
 	for _, child in panel.DispenserContent.BallList:GetChildren() do
-		if child:IsA("TextButton") then
+		if child:IsA("TextButton") and child.Visible then
 			prizes += 1
 		end
 	end
-	check(prizes == 14, `every dispenser prize is listed with its chance ({prizes})`)
-	guiSignal(panel.DispenserContent.Stage.Dispense, "Activated"):Fire()
-	task.wait(1.3)
-	check(invoked[#invoked] and invoked[#invoked][1] == "DispenseBall", "Dispense asks the server")
+	check(prizes == 15, `every prize of this dispenser is listed with its chance ({prizes})`)
+	-- In its own thread: the handler waits for the prize strip to be closed
+	task.spawn(function()
+		guiSignal(panel.DispenserContent.Stage.Dispense, "Activated"):Fire()
+	end)
+	frames(10)
+	local call = invoked[#invoked]
+	check(
+		call and call[1] == "DispenseBall" and call[2] == 1 and call[3] == "Normal",
+		"Dispense asks the server, with a request number and the dispenser"
+	)
+	-- The prize strip: skip to the prize, then continue
+	local strip = revealGui:FindFirstChild("Overlay")
+	check(strip ~= nil and revealGui:GetAttribute("Open") == true, "the prize strip opens")
+	if strip then
+		check(
+			strip.RevealPanel.CardWindow.Strip:FindFirstChild("Card29"):GetAttribute("BallId") == "Spark",
+			"the winning card is the ball the server gave"
+		)
+		guiSignal(strip.RevealPanel.Action, "Activated"):Fire()
+		frames(3)
+		check(revealGui:GetAttribute("Phase") == "Revealed", "Skip jumps to the prize")
+		check(string.find(strip.RevealPanel.RewardName.Text, "Spark", 1, true) ~= nil, "and names it")
+		guiSignal(strip.RevealPanel.Action, "Activated"):Fire()
+		frames(3)
+	end
+	check(revealGui:GetAttribute("Open") == false, "Continue closes the prize strip")
 	check(panel.DispenserContent.Stage.Headline.Text == "You got Spark!", "the ball you won is revealed")
 	check(panel.DispenserContent.Stage.Reveal.Visible, "with its model on show")
 

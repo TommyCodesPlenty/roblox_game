@@ -4,9 +4,10 @@ A sunny island lobby with 10 numbered arenas. Two players stand on an arena's pa
 1v1 starts: each round both secretly pick a ball from their loadout, secretly aim, and the
 balls launch and fight on their own. First to 2 round wins takes the match.
 
-Around the fights: 18 toy balls in five rarities, a coin counter, daily goals, a Ball
-Dispenser (capsule machine), a Ball Store with free balls, and a Ball Bag where you pick
-the three balls you take into an arena.
+Around the fights: 18 toy balls in five rarities, a coin counter (a win pays 100 coins,
+a loss or a draw 20), daily goals, two capsule-machine dispensers (Normal and Brainrot)
+with a scrolling prize strip, and a Ball Bag where you pick the three balls you take
+into an arena. Every ball comes from a dispenser; there is no store.
 
 This is a separate Rojo project from Cast Into The Sky. It lives in `ballarena/` and
 `ballarena.project.json`, and it doesn't touch `src/` or `default.project.json`.
@@ -44,8 +45,9 @@ no map.
 | Damage | Default vs Heavy: one bump costs each ball the other's body damage (see `Config/Balls.luau`). |
 | Gun Ball | Fires straight shots at the opponent on a timer. Shots never home in. |
 | Camera | From the first second of a match the screen shows the playfield, not your character. |
-| Dispenser | Walk to the capsule machine, press Dispense. The ball pops out and is in your bag. |
-| Store | Walk to the Ball Store counter and claim the four free balls. |
+| Dispensers | Walk to a capsule machine (Normal on the right, Brainrot on the left), press Dispense. The prize strip scrolls and stops on your ball, and it is in your bag. |
+| Reduced motion | In a dispenser window, switch "Reduced motion" on. The prize fades in instead of scrolling. |
+| Match coins | Finish a match: the result screen shows +100 coins for a win and +20 for a loss or draw. |
 | Bag | Press BAG. Pick a ball to see its model, stats and ability, and equip three. |
 | Respawn | Press Esc → Reset Character mid-match. You stay in the match, and the camera comes back. |
 | Disconnect | Close one player window mid-match. The other wins by forfeit. |
@@ -71,8 +73,10 @@ Change only the files in `ballarena/src/shared/Config/`:
 - `Inventory.luau`: which balls new players own.
 - `Layout.luau`: number of arenas and where they are placed.
 
-Coins and rarities are in `shared/Economy.luau` (coins per win, dispenser price, the
-chance of each rarity) and `shared/Daily.luau` (the daily goals and their rewards).
+Coins and rarities are in `shared/Economy.luau` (coins per win, loss and draw, the two
+dispensers with their balls and prices, the chance of each rarity) and
+`shared/Daily.luau` (the daily goals and their rewards). The prize strip's speed, card
+count, colours and sounds are in `shared/DispenserRevealConfig.luau`.
 
 ## Add a new ball
 
@@ -81,9 +85,9 @@ chance of each rarity) and `shared/Daily.luau` (the daily goals and their reward
 2. Give it a face: add `function LOOKS.Spiky(pen) ... end` in `shared/BallVisuals.luau`.
    Without one it gets the plain friendly face. Rarity effects (shine, sparkles, aura,
    orbiting stars) are added automatically from its `rarity`.
-3. It is in the dispenser automatically. For a free store ball set `freeClaim = true` and
-   add its id to `shared/StoreCatalogue.luau`. For a starter ball add it to
-   `Config/Inventory.luau`.
+3. It is in the Normal dispenser automatically. To put it in the Brainrot dispenser
+   instead, add its id to `Pools.Brainrot.ids` in `shared/Economy.luau`. For a starter
+   ball add it to `Config/Inventory.luau`.
 4. If it needs a special power, copy `Sim/Abilities/Gun.luau` to a new file, keep the
    `Init` / `Step` / `Snapshot` functions, add one line to `Sim/Abilities/init.luau`, and
    set `ability = { type = "...", ... }` on the ball. Abilities run inside the shared 2D
@@ -96,18 +100,21 @@ chance of each rarity) and `shared/Daily.luau` (the daily goals and their reward
 | `shared/Sim/CombatSim.luau` | Fixed-step 2D fight in arena-local X/Y. Handles bounces, overlap separation, anti-tunnelling, once-per-encounter damage, and simultaneous KO = draw |
 | `shared/Sim/Abilities/` | Ability modules (Gun, CR6, Verity, Zone, Bat) |
 | `shared/BallVisuals.luau` | What each ball looks like: face, accessory and rarity effects (looks only) |
-| `shared/Economy.luau`, `Daily.luau`, `Loadout.luau`, `StoreCatalogue.luau` | Coins, rarities and odds, daily goals, loadout rules, store items |
+| `shared/Economy.luau`, `Daily.luau`, `Loadout.luau` | Coins, dispenser pools, rarities and odds, daily goals, loadout rules |
+| `shared/DispenserRevealConfig.luau`, `DispenserRevealLayout.luau`, `CurrencyIcon.luau` | The prize strip's settings and maths, and the golden-ball coin icon |
 | `server/Match.luau` | One match's state machine (selection → aiming → launch → combat → results) |
 | `server/Lobby.luau` | Pad reservations and ready countdowns for all arenas |
 | `server/ArenaService.luau` | Builds arenas, checks pads by position, validates remotes, handles respawn and disconnect |
 | `server/SimScheduler.luau` | The single Heartbeat loop that steps every active match |
-| `server/DataService.luau` | Saves balls, loadout, coins, daily goals and W/L/D. A failed load gives temporary mode with no overwrites |
+| `server/DataService.luau` | Saves balls, loadout, coins, daily goals and W/L/D. Each match result has a receipt so it is paid once. A failed load gives temporary mode with no overwrites |
+| `server/DispenserService.luau` | One prize per numbered request, so a retry or double click never rolls twice |
+| `server/ExpansionTests/` | Tests that run inside Studio (loadout, reveal, lobby and economy) |
 | `server/Build.luau` | Helpers for the cartoon world: islands, trees, fences, clouds, signs |
 | `server/ArenaBuilder.luau` | Builds the sky, the islands, bridges and the arenas out of parts (no uploaded assets) |
-| `server/LobbyExtension.luau`, `Dispenser.luau` | The hub: plaza, store stall, ball showcase, capsule machine |
+| `server/LobbyExtension.luau`, `Dispenser.luau` | The hub: plaza, ball showcase, and the two capsule machines |
 | `client/Controllers/Kit.luau` | The menu style in one place: chunky text, buttons, windows, confetti, flying coins, sounds |
 | `client/Controllers/BallCard.luau` | How a ball is shown in menus (small card and the detailed card) |
-| `client/Controllers/` | State, Camera, Aim, Render (balls, pops, showcase), UI (match screens), EconomyUI (coins, goals, dispenser), Inventory (bag), Store |
+| `client/Controllers/` | State, Camera, Aim, Render (balls, pops, showcase), UI (match screens), EconomyUI (coins, goals, dispensers), RewardReveal (prize strip), Inventory (bag) |
 
 ## Automated checks (optional, free)
 

@@ -55,7 +55,14 @@ function Inventory.Start()
 		return
 	end
 	local balls = State.Config.Balls
-	local odds = Economy.GetOdds(balls)
+	-- Each ball's chance, and which dispenser gives it
+	local odds, source = {}, {}
+	for poolId, pool in Economy.Pools do
+		for id, chance in Economy.GetOdds(balls, poolId) do
+			odds[id] = chance
+			source[id] = pool.name
+		end
+	end
 	local remote = Shared:WaitForChild("SetLoadoutSlot")
 	local gui = Kit.make("ScreenGui", pg, {
 		Name = "BallInventoryUI",
@@ -280,10 +287,6 @@ function Inventory.Start()
 			return
 		end
 		if open then
-			local shop = pg:FindFirstChild("BallStoreUI")
-			if shop then
-				shop.Enabled = false
-			end
 			local economy = pg:FindFirstChild("BallEconomyUI")
 			if economy and economy:FindFirstChild("Backdrop") then
 				economy.Backdrop.Visible = false
@@ -333,10 +336,9 @@ function Inventory.Start()
 		local n = Rules.Count(loadout)
 		local ready = player:GetAttribute("InventoryReady") == true
 		local blocked = locked()
-		local shop = pg:FindFirstChild("BallStoreUI")
 		local economy = pg:FindFirstChild("BallEconomyUI")
 		local other = economy and economy:FindFirstChild("Backdrop") and economy.Backdrop.Visible
-		dock.Visible = not blocked and not shade.Visible and not (shop and shop.Enabled) and not other
+		dock.Visible = not blocked and not shade.Visible and not other
 		warning.Visible = ready and n < 3
 		local message = player:GetAttribute("LoadoutMessage") or ""
 		warningText.Text = if message ~= "" then message else `Equip 3 different balls to play ({n}/3)`
@@ -409,7 +411,10 @@ function Inventory.Start()
 		end
 
 		local def = selected and balls[selected]
-		detail.set(def, def and { count = counts[selected] or 0, odds = odds[selected] })
+		detail.set(
+			def,
+			def and { count = counts[selected] or 0, odds = odds[selected], source = source[selected] }
+		)
 		local equipped = selected and table.find(loadout, selected)
 		equip.Visible = def ~= nil
 		Kit.setText(
@@ -499,15 +504,7 @@ function Inventory.Start()
 		setOpen(false)
 	end)
 	local function watch(child)
-		if child.Name == "BallStoreUI" then
-			child:GetPropertyChangedSignal("Enabled"):Connect(function()
-				if child.Enabled then
-					setOpen(false)
-				else
-					render()
-				end
-			end)
-		elseif child.Name == "BallEconomyUI" then
+		if child.Name == "BallEconomyUI" then
 			local backdrop = child:WaitForChild("Backdrop", 5)
 			if backdrop then
 				backdrop:GetPropertyChangedSignal("Visible"):Connect(function()

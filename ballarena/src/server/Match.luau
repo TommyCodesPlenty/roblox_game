@@ -22,7 +22,8 @@
 		modules = { CombatSim, Sampling, MatchRules },
 		getLoadout = (player) -> { string }, -- validated at lock
 		send = (player, message),              -- reliable, private to that player
-		recordResult = (player, "win" | "loss" | "draw"),
+		recordResult = (player, "win" | "loss" | "draw", reason, resultId) -> coins earned,
+		resultId = unique id for this match's result (so it is paid once),
 		lockPlayer = (player, side, arenaId),  -- freeze at the viewing spot
 		unlockPlayer = (player, side, arenaId),-- restore controls, move outside the pads
 		onEnded = (match),                     -- arena reopens
@@ -69,6 +70,8 @@ function Match.new(arenaId: number, playerA, playerB, deps)
 	self.sim = nil
 	self.lastRound = nil -- { outcome, reason, health = {h1, h2}, maxHealth = {...} }
 	self.result = nil -- { outcome, reason }
+	self.started = false
+	self.resultId = deps.resultId or tostring(self.id)
 	self.recorded = false
 	self.ended = false
 	return self
@@ -84,9 +87,18 @@ function Match:SideOf(player): number?
 end
 
 function Match:Start()
+	if self.started or self.starting or self.ended then
+		return
+	end
+	self.starting = true
 	for side = 1, 2 do
 		self.deps.lockPlayer(self.players[side], side, self.arenaId)
+		if self.ended then
+			return
+		end
 	end
+	self.started = true
+	self.starting = false
 	self:_enterSelection()
 end
 
@@ -95,6 +107,9 @@ end
 ---------------------------------------------------------------------------
 
 function Match:_ballIds()
+	if not self.selections[1] or not self.selections[2] then
+		return nil
+	end
 	if self.phase == "Selection" or self.phase == "Starting" then
 		return nil -- secret until both have locked in
 	end
@@ -267,12 +282,18 @@ end
 
 -- Records the result exactly once and shows the match result screen.
 function Match:_finishMatch(outcome, reason: string)
+	-- A match that never started (a player left during setup) pays nothing.
+	if not self.started then
+		self:End()
+		return
+	end
 	if self.recorded then
 		return
 	end
 	self.recorded = true
 	self.sim = nil
-	self.result = { outcome = outcome, reason = reason, score = { self.score[1], self.score[2] } }
+	self.result =
+		{ outcome = outcome, reason = reason, score = { self.score[1], self.score[2] }, coins = { 0, 0 } }
 	for side = 1, 2 do
 		local verdict
 		if outcome == "draw" then
@@ -283,7 +304,8 @@ function Match:_finishMatch(outcome, reason: string)
 			verdict = "loss"
 		end
 		-- Recorded even for a player who just left (their data is saved after this runs)
-		self.deps.recordResult(self.players[side], verdict, reason)
+		self.result.coins[side] = self.deps.recordResult(self.players[side], verdict, reason, self.resultId)
+			or 0
 	end
 	if not self.present[1] and not self.present[2] then
 		self:End()

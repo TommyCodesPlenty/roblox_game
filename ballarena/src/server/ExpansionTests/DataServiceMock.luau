@@ -31,7 +31,9 @@ type Session = {
 	busy: boolean?,
 	releasing: boolean?,
 	stats: { wins: number, losses: number, draws: number }, -- totals shown to the player
-	pending: { wins: number, losses: number, draws: number }, -- not yet saved
+	pending: { wins: number, losses: number, draws: number },
+	pendingResults: { [string]: any },
+	processedResults: { [string]: boolean }, -- not yet saved
 }
 
 local function defaultOwned(): { string }
@@ -86,7 +88,10 @@ local function readCounts(data)
 end
 
 local function syncCoins(session)
-	local coins = session.bankedCoins + session.pending.wins * Economy.CoinsPerWin
+	local coins = session.bankedCoins
+	for _, r in session.pendingResults do
+		coins += r.coins
+	end
 	for day, delta in session.pendingDaily do
 		local _, bonus = Daily.Advance(session.daily[day], delta)
 		coins += bonus
@@ -129,6 +134,8 @@ function DataService.Load(player: Player)
 		pendingDaily = {},
 		stats = { wins = 0, losses = 0, draws = 0 },
 		pending = { wins = 0, losses = 0, draws = 0 },
+		pendingResults = {},
+		processedResults = {},
 	}
 	sessions[player] = session
 
@@ -158,6 +165,9 @@ function DataService.Load(player: Player)
 		if data ~= nil then
 			if type(data) == "table" then
 				session.counts = readCounts(data)
+				if type(data.matchReceipts) == "table" then
+					session.processedResults = table.clone(data.matchReceipts)
+				end
 				session.loadout = Loadout.Validate(
 					data.loadout,
 					session.counts,
@@ -209,11 +219,23 @@ function DataService.GetOwnedBalls(player: Player): { string }
 end
 
 -- verdict: "win" | "loss" | "draw"
-function DataService.RecordResult(player: Player, verdict: string, reason: string?)
+function DataService.RecordResult(player: Player, verdict: string, reason: string?, resultId: string?)
 	local session = sessions[player]
 	if not session then
 		return
 	end
+	if
+		type(resultId) ~= "string"
+		or resultId == ""
+		or session.processedResults[resultId]
+		or (verdict ~= "win" and verdict ~= "loss" and verdict ~= "draw")
+	then
+		return 0
+	end
+	session.processedResults[resultId] = true
+	local earned = Economy.MatchReward(verdict)
+	session.pendingResults[resultId] =
+		{ verdict = verdict, coins = earned, reason = reason, day = tostring(Daily.Day()) }
 	local field = if verdict == "win" then "wins" elseif verdict == "loss" then "losses" else "draws"
 	session.stats[field] += 1
 	session.pending[field] += 1
@@ -233,15 +255,17 @@ function DataService.RecordResult(player: Player, verdict: string, reason: strin
 	if player.Parent and session.loaded then
 		updatePlayerAttributes(player, session)
 	end
+	return earned
 end
 
 -- A paid roll and its inventory grant commit in the same UpdateAsync.
-local function commit(player, session, reward, claim, equipped)
+local function commit(player, session, reward, claim, equipped, poolId)
 	if session.busy then
 		return false, "Please wait for your data to sync."
 	end
 	local pending = session.pending
 	local delta = table.clone(pending)
+	local resultDelta = table.clone(session.pendingResults)
 	local dailyDelta = {}
 	for day, progress in session.pendingDaily do
 		dailyDelta[day] = table.clone(progress)
@@ -262,13 +286,35 @@ local function commit(player, session, reward, claim, equipped)
 	local ok, data = pcall(function()
 		return getStore():UpdateAsync(key(player), function(old)
 			local record = if type(old) == "table" then old else {}
-			local coins = amount(record.coins) + delta.wins * Economy.CoinsPerWin
+			local coins = amount(record.coins)
 			local daily = if type(record.daily) == "table" then record.daily else {}
-			for day, progress in dailyDelta do
-				local merged, bonus = Daily.Advance(daily[day], progress)
-				daily[day] = merged
-				coins += bonus
+			record.matchReceipts = if type(record.matchReceipts) == "table" then record.matchReceipts else {}
+			for id, r in resultDelta do
+				if not record.matchReceipts[id] then
+					local field = if r.verdict == "win"
+						then "wins"
+						elseif r.verdict == "loss" then "losses"
+						else "draws"
+					record[field] = amount(record[field]) + 1
+					coins += r.coins
+					record.matchReceipts[id] = os.time()
+					if r.reason ~= "forfeit" then
+						local progress, bonus = Daily.Advance(
+							daily[r.day],
+							{ played = 1, won = if r.verdict == "win" then 1 else 0 }
+						)
+						daily[r.day] = progress
+						coins += bonus
+					end
+				end
 			end
+			-- Receipts cover overlapping servers/retries; session dedupe remains for the whole session.
+			for id, time in record.matchReceipts do
+				if type(time) ~= "number" or time < os.time() - 7 * 86400 then
+					record.matchReceipts[id] = nil
+				end
+			end
+
 			local minDay = Daily.Day() - 7
 			for day in daily do
 				if not tonumber(day) or tonumber(day) < minDay then
@@ -276,7 +322,7 @@ local function commit(player, session, reward, claim, equipped)
 				end
 			end
 			record.daily = daily
-			if reward and coins < Economy.RollCost then
+			if reward and coins < Economy.GetCost(poolId) then
 				return nil
 			end
 			local counts = readCounts(record)
@@ -297,13 +343,14 @@ local function commit(player, session, reward, claim, equipped)
 				record.loadout =
 					Loadout.Validate(nil, counts, config.Balls, true, config.Inventory.StarterBalls)
 			end
-			record.version = 4
+			record.version = 5
+			record.wins = amount(record.wins)
+			record.losses = amount(record.losses)
+			record.draws = amount(record.draws)
 			record.coins = coins
 			record.ballCounts = counts
 			record.ownedBalls = nil
-			for field, count in delta do
-				record[field] = amount(record[field]) + count
-			end
+
 			return record
 		end)
 	end)
@@ -314,6 +361,9 @@ local function commit(player, session, reward, claim, equipped)
 	end
 	if not data then
 		return false, "Your saved inventory changed. Rejoin and try again."
+	end
+	for id in resultDelta do
+		session.pendingResults[id] = nil
 	end
 	for field, count in delta do
 		pending[field] -= count
@@ -400,7 +450,11 @@ function DataService.ClaimFree(player, id)
 	local ok, message = commit(player, session, nil, id)
 	return ok, if ok then "Owned" else message
 end
-function DataService.Roll(player)
+function DataService.Roll(player, poolId)
+	poolId = poolId or "Normal"
+	if not Economy.Pools[poolId] then
+		return nil, "Choose a valid dispenser."
+	end
 	local session = sessions[player]
 	if not session or not session.loaded or session.releasing then
 		return nil, "Your inventory is loading."
@@ -411,12 +465,12 @@ function DataService.Roll(player)
 	if session.coins < Economy.RollCost then
 		return nil, `You need {Economy.RollCost} coins to dispense a ball.`
 	end
-	local id = Economy.Roll(config.Balls, random)
+	local id = Economy.Roll(config.Balls, random, poolId)
 	if not id then
 		return nil, "There are no balls in the dispenser."
 	end
 	if session.canSave then
-		local ok, message = commit(player, session, id)
+		local ok, message = commit(player, session, id, nil, nil, poolId)
 		if not ok then
 			return nil, message
 		end
