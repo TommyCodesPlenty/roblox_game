@@ -17,6 +17,7 @@ local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local State = require(script.Parent.State)
+local Kit = require(script.Parent.Kit)
 local Net = require(ReplicatedStorage:WaitForChild("BallArena"):WaitForChild("Net"))
 
 local UIController = {}
@@ -25,11 +26,14 @@ local Config = State.Config
 local Rarities = require(game.ReplicatedStorage.BallArena.Economy).Rarities
 local player = Players.LocalPlayer
 
+-- The cartoon palette (Config.Theme, through Kit)
 local WHITE = Color3.new(1, 1, 1)
-local PANEL = Color3.fromRGB(18, 20, 30)
-local ACCENT = Color3.fromRGB(255, 230, 60)
-local GREEN = Color3.fromRGB(70, 220, 120)
-local RED = Color3.fromRGB(240, 80, 80)
+local PANEL = Kit.C.Panel
+local ACCENT = Kit.C.Highlight
+local GREEN = Kit.C.Action
+local RED = Kit.C.Danger
+local SOFT = Kit.C.InkSoft
+local OUTLINE = Kit.C.Outline
 
 local ui = {}
 local INTRO_SECONDS = 2.6
@@ -62,15 +66,14 @@ end
 local function stroke(color: Color3?, thickness: number?)
 	return make("UIStroke", {
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Color = color or Color3.fromRGB(90, 100, 160),
-		Thickness = thickness or 2,
-		Transparency = 0.2,
+		Color = color or OUTLINE,
+		Thickness = thickness or 4,
 	})
 end
 
 local function gradient()
 	return make("UIGradient", {
-		Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(190, 195, 215)),
+		Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(206, 220, 248)),
 		Rotation = 90,
 	})
 end
@@ -85,7 +88,6 @@ local function text(props)
 		TextColor3 = WHITE,
 		Font = Enum.Font.FredokaOne,
 		TextScaled = true,
-		TextStrokeTransparency = 0.6,
 		Text = "",
 	}
 	for k, v in props do
@@ -93,7 +95,11 @@ local function text(props)
 	end
 	local maxSize = defaults.MaxText or 28
 	defaults.MaxText = nil
-	return make("TextLabel", defaults, { textSize(maxSize) })
+	defaults.Font = Enum.Font.FredokaOne
+	defaults.TextStrokeTransparency = 1
+	-- Chunky text: every label gets a thick dark outline
+	local outline = make("UIStroke", { Color = OUTLINE, Thickness = math.clamp(maxSize / 9, 2, 5) })
+	return make("TextLabel", defaults, { textSize(maxSize), outline })
 end
 
 local function ballColor(id: string): Color3
@@ -121,7 +127,7 @@ local function buildLobby(parent)
 		Position = UDim2.new(0.5, 0, 0, 8),
 		Size = UDim2.new(0.62, 0, 0.13, 0),
 		BackgroundColor3 = PANEL,
-		BackgroundTransparency = 0.25,
+		BackgroundTransparency = 0,
 		Parent = parent,
 	}, {
 		corner(0.2),
@@ -139,8 +145,7 @@ local function buildLobby(parent)
 	ui.lobbyStatus = text({
 		Size = UDim2.new(1, -16, 0.4, 0),
 		Position = UDim2.new(0, 8, 0.52, 0),
-		Font = Enum.Font.GothamBold,
-		TextColor3 = Color3.fromRGB(200, 255, 210),
+		TextColor3 = ACCENT,
 		MaxText = 20,
 		Parent = frame,
 	})
@@ -188,12 +193,12 @@ local function avatarFrame(parent, size: UDim2, position: UDim2, anchor: Vector2
 		AnchorPoint = anchor,
 		Position = position,
 		Size = size,
-		BackgroundColor3 = Color3.fromRGB(30, 32, 48),
+		BackgroundColor3 = WHITE,
 		Parent = parent,
 	}, {
 		corner(0.5),
 		make("UIAspectRatioConstraint", { AspectRatio = 1 }),
-		make("UIStroke", { Color = sideColour(side), Thickness = 3 }),
+		make("UIStroke", { Color = sideColour(side), Thickness = 4 }),
 	})
 	local image = make("ImageLabel", {
 		Size = UDim2.fromScale(1, 1),
@@ -201,8 +206,14 @@ local function avatarFrame(parent, size: UDim2, position: UDim2, anchor: Vector2
 		Image = "",
 		Parent = holder,
 	}, { corner(0.5) })
-	local fallback =
-		text({ Size = UDim2.fromScale(1, 1), Text = "BOT", MaxText = 30, Visible = false, Parent = holder })
+	local fallback = text({
+		Size = UDim2.fromScale(1, 1),
+		Text = "BOT",
+		TextColor3 = ACCENT,
+		MaxText = 30,
+		Visible = false,
+		Parent = holder,
+	})
 	return holder, image, fallback
 end
 
@@ -215,9 +226,9 @@ local function buildPlayerPanel(parent, side: number)
 		Position = UDim2.new(isLeft and 0 or 1, 0, 0, 0),
 		Size = UDim2.new(0.38, 0, 1, 0),
 		BackgroundColor3 = PANEL,
-		BackgroundTransparency = 0.15,
+		BackgroundTransparency = 0,
 		Parent = parent,
-	}, { corner(0.15), stroke(color, 3), gradient() })
+	}, { corner(0.22), stroke(OUTLINE, 4), gradient() })
 	-- Headshot on the outer edge, in the side colour
 	local _, avatar, fallback = avatarFrame(
 		frame,
@@ -240,17 +251,16 @@ local function buildPlayerPanel(parent, side: number)
 		Size = UDim2.fromScale(0.68, 0.24),
 		Position = UDim2.fromScale(textX, 0.36),
 		TextXAlignment = align,
-		Font = Enum.Font.GothamBold,
-		TextColor3 = Color3.fromRGB(200, 200, 220),
+		TextColor3 = SOFT,
 		MaxText = 16,
 		Parent = frame,
 	})
 	local barBack = make("Frame", {
 		Size = UDim2.fromScale(0.66, 0.3),
 		Position = UDim2.fromScale(textX, 0.64),
-		BackgroundColor3 = Color3.fromRGB(50, 50, 60),
+		BackgroundColor3 = Kit.C.PanelDeep,
 		Parent = frame,
-	}, { corner(0.4) })
+	}, { corner(0.4), stroke(OUTLINE, 2.5) })
 	local barFill = make("Frame", {
 		AnchorPoint = Vector2.new(isLeft and 0 or 1, 0),
 		Position = UDim2.fromScale(isLeft and 0 or 1, 0),
@@ -261,7 +271,6 @@ local function buildPlayerPanel(parent, side: number)
 	local hp = text({
 		Size = UDim2.fromScale(1, 1),
 		Text = "",
-		TextStrokeTransparency = 0.2,
 		MaxText = 16,
 		ZIndex = 3,
 		Parent = barBack,
@@ -282,8 +291,8 @@ local function buildIntro(parent)
 	local overlay = make("Frame", {
 		Name = "Intro",
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.fromRGB(8, 10, 20),
-		BackgroundTransparency = 0.25,
+		BackgroundColor3 = Color3.fromRGB(40, 110, 220),
+		BackgroundTransparency = 0.2,
 		Visible = false,
 		ZIndex = 20,
 		Parent = parent,
@@ -312,7 +321,6 @@ local function buildIntro(parent)
 			Position = UDim2.fromScale(0.5, 0.8),
 			Size = UDim2.fromScale(1, 0.18),
 			TextColor3 = sideColour(side),
-			TextStrokeTransparency = 0,
 			MaxText = 44,
 			Parent = holder,
 		})
@@ -324,7 +332,6 @@ local function buildIntro(parent)
 		Size = UDim2.fromScale(0.16, 0.2),
 		Text = "VS",
 		TextColor3 = ACCENT,
-		TextStrokeTransparency = 0,
 		MaxText = 120,
 		Parent = overlay,
 	})
@@ -364,9 +371,9 @@ local function buildHud(parent)
 		Position = UDim2.fromScale(0.5, 0),
 		Size = UDim2.new(0.24, 0, 1, 0),
 		BackgroundColor3 = PANEL,
-		BackgroundTransparency = 0.2,
+		BackgroundTransparency = 0,
 		Parent = hud,
-	}, { corner(0.15), stroke(), gradient() })
+	}, { corner(0.22), stroke(), gradient() })
 	ui.score = text({
 		Size = UDim2.new(1, -8, 0.5, 0),
 		Position = UDim2.new(0, 4, 0.04, 0),
@@ -376,7 +383,6 @@ local function buildHud(parent)
 	ui.roundInfo = text({
 		Size = UDim2.new(1, -8, 0.4, 0),
 		Position = UDim2.new(0, 4, 0.55, 0),
-		Font = Enum.Font.GothamBold,
 		TextColor3 = ACCENT,
 		MaxText = 18,
 		Parent = centre,
@@ -390,7 +396,6 @@ local function buildBanner(parent)
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0.17, 0),
 		Size = UDim2.new(0.8, 0, 0.07, 0),
-		TextStrokeTransparency = 0.2,
 		MaxText = 34,
 		Visible = false,
 		Parent = parent,
@@ -401,7 +406,6 @@ local function buildBanner(parent)
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = UDim2.fromScale(0.6, 0.22),
 		Font = Enum.Font.FredokaOne,
-		TextStrokeTransparency = 0,
 		MaxText = 110,
 		Visible = false,
 		Parent = parent,
@@ -412,7 +416,6 @@ local function buildBanner(parent)
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0.62, 0),
 		Size = UDim2.fromScale(0.7, 0.07),
-		TextStrokeTransparency = 0.2,
 		MaxText = 30,
 		Visible = false,
 		Parent = parent,
@@ -445,16 +448,15 @@ local function buildSelection(parent)
 			LayoutOrder = i,
 			Size = UDim2.new(0.3, 0, 1, 0),
 			BackgroundColor3 = PANEL,
-			BackgroundTransparency = 0.1,
-			AutoButtonColor = true,
+			BackgroundTransparency = 0,
+			AutoButtonColor = false,
 			Text = "",
 			Parent = frame,
-		}, { corner(0.08), gradient() })
+		}, { corner(0.1), gradient() })
 		local cardStroke = make("UIStroke", {
 			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-			Thickness = 3,
-			Color = WHITE,
-			Transparency = 0.7,
+			Thickness = 4,
+			Color = OUTLINE,
 			Parent = card,
 		})
 		local swatch = make("Frame", {
@@ -470,19 +472,29 @@ local function buildSelection(parent)
 			MaxText = 26,
 			Parent = card,
 		})
+		local rarity = text({
+			Name = "Rarity",
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -8, 0, 8),
+			Size = UDim2.fromScale(0.36, 0.085),
+			BackgroundTransparency = 0,
+			BackgroundColor3 = WHITE,
+			MaxText = 15,
+			ZIndex = 3,
+			Parent = card,
+		})
+		corner(0.5).Parent = rarity
 		local stats = text({
 			Position = UDim2.fromScale(0.05, 0.54),
 			Size = UDim2.fromScale(0.9, 0.2),
-			Font = Enum.Font.GothamBold,
-			TextColor3 = Color3.fromRGB(210, 210, 230),
+			TextColor3 = ACCENT,
 			MaxText = 18,
 			Parent = card,
 		})
 		local desc = text({
 			Position = UDim2.fromScale(0.05, 0.76),
 			Size = UDim2.fromScale(0.9, 0.2),
-			Font = Enum.Font.GothamMedium,
-			TextColor3 = Color3.fromRGB(180, 180, 200),
+			TextColor3 = SOFT,
 			TextWrapped = true,
 			MaxText = 15,
 			Parent = card,
@@ -492,6 +504,7 @@ local function buildSelection(parent)
 			stroke = cardStroke,
 			swatch = swatch,
 			name = name,
+			rarity = rarity,
 			stats = stats,
 			desc = desc,
 			id = nil,
@@ -514,6 +527,8 @@ local function buildSelection(parent)
 				return -- already sent a pick this round
 			end
 			selectedFor = { key = k, id = entry.id }
+			Kit.sound("Click")
+			Kit.pop(card, 0.88, 0.3)
 			Net.Request:FireServer("Select", m.matchId, m.round, entry.id)
 		end)
 		ui.cards[i] = entry
@@ -602,7 +617,7 @@ local function updateHud(m)
 		panel.name.Text = if side == m.mySide then `{name} (you)` else name
 		if m.balls then
 			panel.ball.Text = ballName(m.balls[side])
-			panel.ball.TextColor3 = ballColor(m.balls[side])
+			panel.ball.TextColor3 = ballColor(m.balls[side]):Lerp(WHITE, 0.45)
 			local h, mh = health[side], maxHealth[side]
 			local frac = math.clamp(h / mh, 0, 1)
 			panel.fill.Size = UDim2.fromScale(frac, 1)
@@ -611,9 +626,9 @@ local function updateHud(m)
 		else
 			local locked = m.lockedIn and m.lockedIn[side]
 			panel.ball.Text = if locked then "Ball locked in" else "Choosing a ball..."
-			panel.ball.TextColor3 = Color3.fromRGB(200, 200, 220)
+			panel.ball.TextColor3 = SOFT
 			panel.fill.Size = UDim2.fromScale(1, 1)
-			panel.fill.BackgroundColor3 = Color3.fromRGB(90, 90, 110)
+			panel.fill.BackgroundColor3 = Color3.fromRGB(150, 170, 210)
 			panel.hp.Text = ""
 		end
 	end
@@ -641,22 +656,54 @@ local function updateSelection(m)
 		card.id = id
 		if id then
 			local def = Config.Balls[id]
-			card.name.Text = def.displayName .. " · " .. def.rarity
-			card.name.TextColor3 = Rarities[def.rarity].color
+			card.name.Text = def.displayName
+			card.rarity.Text = string.upper(def.rarity)
+			card.rarity.BackgroundColor3 = Rarities[def.rarity].color
 			card.swatch.BackgroundColor3 = ballColor(id)
-			card.stats.Text = string.format("%g HP · %g body",def.maxHealth,def.impactDamage)
-   if card.previewId~=id then
-    card.previewId=id
-    local view=card.swatch:FindFirstChild("BallPreview") or Instance.new("ViewportFrame")
-    view.Name="BallPreview";view.Size=UDim2.fromScale(1,1);view.BackgroundTransparency=1;view.Parent=card.swatch
-    require(game.ReplicatedStorage.BallArena.BallVisuals).Preview(view,def)
-    card.swatch.BackgroundTransparency=1
-   end
+			card.stats.Text = string.format("%g HP · %g body", def.maxHealth, def.impactDamage)
+			if card.previewId ~= id then
+				card.previewId = id
+				local view = card.swatch:FindFirstChild("BallPreview") or Instance.new("ViewportFrame")
+				view.Name = "BallPreview"
+				view.Size = UDim2.fromScale(1, 1)
+				view.BackgroundTransparency = 1
+				view.Parent = card.swatch
+				require(game.ReplicatedStorage.BallArena.BallVisuals).Preview(view, def)
+				card.swatch.BackgroundTransparency = 1
+			end
 			card.desc.Text = require(game.ReplicatedStorage.BallArena.BallStats).Ability(def)
 			local isChosen = chosen == id
-			card.stroke.Color = if isChosen then GREEN else WHITE
-			card.stroke.Transparency = if isChosen then 0 else 0.7
-			card.button.BackgroundTransparency = if chosen and not isChosen then 0.6 else 0.1
+			card.stroke.Color = if isChosen then ACCENT else OUTLINE
+			card.stroke.Thickness = if isChosen then 6 else 4
+			card.button.BackgroundTransparency = if chosen and not isChosen then 0.55 else 0
+		end
+	end
+end
+
+-- Sounds and celebrations for the big centre text, the first time each one shows
+local function celebrate(m, big: string)
+	local phase = m.phase
+	if phase == "Launch" then
+		Kit.sound("Tick")
+	elseif big == "GO!" then
+		Kit.sound("Go")
+		Kit.sound("Launch")
+	elseif phase == "RoundResult" and m.roundResult then
+		if m.roundResult.outcome == m.mySide then
+			Kit.sound("Reward")
+			Kit.starBurst(ui.big, 14)
+		elseif m.roundResult.outcome ~= "draw" then
+			Kit.sound("Lose")
+			Kit.shake(ui.big, 5)
+		end
+	elseif phase == "MatchResult" and m.matchResult then
+		if m.matchResult.outcome == m.mySide then
+			Kit.sound("Win")
+			Kit.confetti(110, true)
+			Kit.starBurst(ui.big, 18)
+		elseif m.matchResult.outcome ~= "draw" then
+			Kit.sound("Lose")
+			Kit.shake(ui.big, 6)
 		end
 	end
 end
@@ -710,6 +757,7 @@ local function updateBanner(m)
 		-- Pop in whenever the big text changes (3, 2, 1, GO!, results)
 		ui.bigScale.Scale = 1.6
 		TweenService:Create(ui.bigScale, TweenInfo.new(0.35, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+		celebrate(m, big)
 	end
 	ui.big.Text = big
 	ui.big.TextColor3 = bigColor

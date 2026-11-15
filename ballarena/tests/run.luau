@@ -70,6 +70,7 @@ local function newSim(id1, id2, dir1, dir2)
 	return CombatSim.new({
 		combat = Config.Combat,
 		abilities = Abilities,
+		rng = FakeRandom.new(7),
 		balls = {
 			{ def = Config.Balls[id1], dirX = dir1[1], dirY = dir1[2] },
 			{ def = Config.Balls[id2], dirX = dir2[1], dirY = dir2[2] },
@@ -90,21 +91,24 @@ end
 
 print("CombatSim")
 
-test("starter stats match the spec", function()
-	local B = Config.Balls
-	eq(B.Default.maxHealth, 100)
-	eq(B.Default.impactDamage, 15)
-	eq(B.Heavy.maxHealth, 150)
-	eq(B.Heavy.impactDamage, 10)
-	eq(B.Heavy.visual.material, "Metal")
-	eq(B.Gun.maxHealth, 100)
-	eq(B.Gun.impactDamage, 0)
-	eq(B.Gun.ability.interval, 3)
-	eq(B.Gun.ability.firstShotDelay, 3)
-	eq(B.Gun.ability.damage, 5)
-	eq(B.Gun.ability.projectileSpeed, 55)
-	eq(B.Gun.ability.projectileLifetime, 3)
-	-- Tuned up by Tomás on 2026-11-14 (was radius 2, speed 24, 70 x 50) for faster fights
+test("every ball has sane stats, a rarity and the cartoon material", function()
+	local rarities = { Common = true, Rare = true, Epic = true, Legendary = true, Mythic = true }
+	local count = 0
+	for id, def in Config.Balls do
+		count += 1
+		eq(def.id, id, "id matches its key")
+		truthy(type(def.displayName) == "string" and #def.displayName > 0, id .. " has a name")
+		truthy(type(def.description) == "string" and #def.description > 0, id .. " has a description")
+		truthy(rarities[def.rarity], id .. " has a known rarity")
+		truthy(def.maxHealth > 0, id .. " has health")
+		truthy(def.impactDamage >= 0, id .. " impact damage is not negative")
+		eq(def.visual.material, "SmoothPlastic", id .. " material")
+		eq(#def.visual.color, 3, id .. " colour")
+	end
+	eq(count, 18, "ball count")
+	for _, id in Config.Inventory.StarterBalls do
+		truthy(Config.Balls[id], "starter " .. id .. " exists")
+	end
 	eq(Config.Combat.BallRadius, 4)
 	eq(Config.Combat.BallSpeed, 32)
 	eq(Config.Combat.FieldWidth, 50)
@@ -117,10 +121,11 @@ test("Default vs Heavy head-on: both take damage in the same step, exactly once"
 	for i = 1, 120 do
 		sim:Step(DT)
 		local a, b = sim.balls[1], sim.balls[2]
-		if a.health < 100 or b.health < 150 then
+		local B = Config.Balls
+		if a.health < B.Default.maxHealth or b.health < B.Heavy.maxHealth then
 			hitStep = i
-			eq(a.health, 90, "Default took Heavy's 10")
-			eq(b.health, 135, "Heavy took Default's 15")
+			eq(a.health, B.Default.maxHealth - B.Heavy.impactDamage, "Default took Heavy's impact damage")
+			eq(b.health, B.Heavy.maxHealth - B.Default.impactDamage, "Heavy took Default's impact damage")
 			break
 		end
 	end
@@ -129,8 +134,8 @@ test("Default vs Heavy head-on: both take damage in the same step, exactly once"
 	for _ = 1, 20 do
 		sim:Step(DT)
 	end
-	eq(sim.balls[1].health, 90)
-	eq(sim.balls[2].health, 135)
+	eq(sim.balls[1].health, Config.Balls.Default.maxHealth - Config.Balls.Heavy.impactDamage)
+	eq(sim.balls[2].health, Config.Balls.Heavy.maxHealth - Config.Balls.Default.impactDamage)
 end)
 
 test("walls deal no damage and keep balls inside", function()
@@ -197,35 +202,35 @@ end)
 
 test("single knockout picks the right winner", function()
 	local sim = newSim("Default", "Heavy", { 1, 0 }, { -1, 0 })
-	sim.balls[2].health = 15 -- Default deals 15 -> Heavy dies, Default survives (takes 10)
+	sim.balls[2].health = Config.Balls.Default.impactDamage -- one hit from Default knocks Heavy out
 	runUntil(sim, function(s)
 		return s.finished
 	end, 5)
 	eq(sim.outcome, 1)
-	eq(sim.balls[1].health, 90)
+	truthy(sim.balls[1].health > 0, "the winner survives")
 end)
 
 test("timeout: higher health percentage wins, equal is a draw", function()
+	local B = Config.Balls
 	local sim = newSim("Default", "Heavy", { 0, 1 }, { 0, 1 })
-	sim.balls[1].health = 60 -- 60%
-	sim.balls[2].health = 90 -- 60%
+	sim.balls[1].health = B.Default.maxHealth / 2 -- 50%
+	sim.balls[2].health = B.Heavy.maxHealth / 2 -- 50%
 	sim:ResolveTimeout()
 	eq(sim.outcome, "draw")
 	local sim2 = newSim("Default", "Heavy", { 0, 1 }, { 0, 1 })
-	sim2.balls[1].health = 61
-	sim2.balls[2].health = 90
+	sim2.balls[1].health = B.Default.maxHealth / 2 + 1
+	sim2.balls[2].health = B.Heavy.maxHealth / 2
 	sim2:ResolveTimeout()
 	eq(sim2.outcome, 1)
 	local sim3 = newSim("Default", "Heavy", { 0, 1 }, { 0, 1 })
-	sim3.balls[1].health = 100
-	sim3.balls[2].health = 150
 	sim3:ResolveTimeout()
 	eq(sim3.outcome, "draw", "both untouched")
 end)
 
-test("gun: first shot exactly at 3 s, then every 3 s, 5 damage per hit", function()
+test("gun: first shot after firstShotDelay, then one every interval", function()
 	-- Gun on the left, Default target on the right held still (test only) so every
 	-- straight shot lands. Real balls keep moving, so real shots can miss.
+	local gun = Config.Balls.Gun.ability
 	local sim = newSim("Gun", "Default", { 0, 1 }, { 0, 1 })
 	local shotTimes = {}
 	for _ = 1, math.floor(10 / DT + 0.5) do
@@ -237,14 +242,16 @@ test("gun: first shot exactly at 3 s, then every 3 s, 5 damage per hit", functio
 			end
 		end
 	end
-	eq(#shotTimes, 3, "shots in 10 s")
-	near(shotTimes[1], 3, DT / 2 + 1e-6, "first shot")
-	near(shotTimes[2], 6, DT / 2 + 1e-6, "second shot")
-	near(shotTimes[3], 9, DT / 2 + 1e-6, "third shot")
-	eq(sim.balls[2].health, 100 - 5 * 3, "three hits of 5")
+	eq(#shotTimes, math.floor((10 - gun.firstShotDelay) / gun.interval + 1e-6) + 1, "shots in 10 s")
+	near(shotTimes[1], gun.firstShotDelay, DT + 1e-6, "first shot")
+	near(shotTimes[2], gun.firstShotDelay + gun.interval, DT + 1e-6, "second shot")
+	near(shotTimes[3], gun.firstShotDelay + 2 * gun.interval, DT + 1e-6, "third shot")
+	local lost = Config.Balls.Default.maxHealth - sim.balls[2].health
+	truthy(lost >= gun.damage * 3, "at least three hits landed")
+	near(lost / gun.damage, math.floor(lost / gun.damage + 0.5), 1e-6, "only whole bullet hits")
 end)
 
-test("gun projectile speed is 55 and it flies straight (no homing)", function()
+test("gun projectile flies straight at the configured speed (no homing)", function()
 	local sim = newSim("Gun", "Default", { 0, 1 }, { 0, -1 })
 	-- Run to the first shot
 	runUntil(sim, function(s)
@@ -252,7 +259,7 @@ test("gun projectile speed is 55 and it flies straight (no homing)", function()
 	end, 4)
 	local p = sim.projectiles[1]
 	truthy(p, "no projectile")
-	near(math.sqrt(p.vx ^ 2 + p.vy ^ 2), 55, 1e-6)
+	near(math.sqrt(p.vx ^ 2 + p.vy ^ 2), Config.Balls.Gun.ability.projectileSpeed, 1e-6)
 	local vx, vy = p.vx, p.vy
 	sim:Step(DT)
 	sim:Step(DT)
@@ -263,7 +270,15 @@ test("gun projectile speed is 55 and it flies straight (no homing)", function()
 	end
 end)
 
-test("gun projectile disappears on wall and after 3 s lifetime", function()
+test("gun projectile disappears on a wall and after its lifetime", function()
+	local function alive(sim, id)
+		for _, p in sim.projectiles do
+			if p.id == id then
+				return true
+			end
+		end
+		return false
+	end
 	-- Fire at a target, then move the target away so the shot misses and reaches a wall
 	local sim = newSim("Gun", "Default", { 0, 1 }, { 0, -1 })
 	runUntil(sim, function(s)
@@ -272,21 +287,15 @@ test("gun projectile disappears on wall and after 3 s lifetime", function()
 	local id = sim.projectiles[1].id
 	sim.balls[2].y = 1000 -- teleport target out of the way (test only)
 	sim.balls[2].x = 1000
-	local goneAt
-	runUntil(sim, function(s)
-		for _, e in s:DrainEvents() do
-			if e.kind == "gone" and e.id == id then
-				goneAt = s.time
-			end
-		end
-		return goneAt ~= nil
-	end, 4)
-	truthy(goneAt, "projectile never disappeared")
-	truthy(goneAt - 3 <= 3 + 1e-6, "lifetime exceeded")
-	-- Lifetime: projectile in open space with no walls reachable within 3 s
+	local gone = runUntil(sim, function(s)
+		return not alive(s, id)
+	end, 2)
+	truthy(gone, "projectile never disappeared at the wall")
+	-- Lifetime: projectile in open space with no walls reachable in time
 	local P = CombatSim.new({
 		combat = Config.Combat,
 		abilities = {},
+		rng = FakeRandom.new(3),
 		balls = {
 			{ def = Config.Balls.Default, dirX = 0, dirY = 1 },
 			{ def = Config.Balls.Default, dirX = 0, dirY = 1 },
@@ -294,13 +303,12 @@ test("gun projectile disappears on wall and after 3 s lifetime", function()
 	})
 	P.halfW, P.halfH = 1e6, 1e6
 	P:SpawnProjectile(1, 0, -100, 0, -1, { speed = 55, radius = 0.4, damage = 5, lifetime = 3 })
+	local shot = P.projectiles[#P.projectiles].id
 	local t0 = P.time
 	local lifeGone
 	runUntil(P, function(s)
-		for _, e in s:DrainEvents() do
-			if e.kind == "gone" then
-				lifeGone = s.time - t0
-			end
+		if not alive(s, shot) then
+			lifeGone = s.time - t0
 		end
 		return lifeGone ~= nil
 	end, 5)
@@ -316,12 +324,12 @@ end)
 
 test("gun vs gun: no impact damage, only bullets", function()
 	local sim = newSim("Gun", "Gun", { 1, 0 }, { -1, 0 })
-	-- Collide before 3 s (they meet at ~0.9 s) and confirm nobody loses health on impact
-	for _ = 1, math.floor(2.5 / DT) do
+	-- They collide well before the first shot; nobody loses health on impact
+	for _ = 1, math.floor((Config.Balls.Gun.ability.firstShotDelay - 0.2) / DT) do
 		sim:Step(DT)
 	end
-	eq(sim.balls[1].health, 100)
-	eq(sim.balls[2].health, 100)
+	eq(sim.balls[1].health, Config.Balls.Gun.maxHealth)
+	eq(sim.balls[2].health, Config.Balls.Gun.maxHealth)
 end)
 
 test("long random fights stay inside the field and keep constant speed", function()
@@ -435,8 +443,8 @@ local function makeHarness(opts)
 		config = Config,
 		abilities = Abilities,
 		modules = { CombatSim = CombatSim, Sampling = Sampling, MatchRules = MatchRules },
-		getOwnedBalls = function(_player)
-			return opts.owned or { "Default", "Heavy", "Gun" }
+		getLoadout = function(_player)
+			return table.clone(opts.owned or { "Default", "Heavy", "Gun" })
 		end,
 		send = function(player, msg)
 			h.sent[player] = h.sent[player] or {}

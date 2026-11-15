@@ -87,9 +87,9 @@ function Lobby:Update(presence)
 	for _, arena in self.arenas do
 		if arena.state ~= "InMatch" then
 			local a, b = arena.pads[1], arena.pads[2]
-			local validA=a and (not self.deps.canStart or self.deps.canStart(a))
- local validB=b and (not self.deps.canStart or self.deps.canStart(b))
- local ready = a ~= nil and b ~= nil and a ~= b and validA and validB
+			local validA = a and (not self.deps.canStart or self.deps.canStart(a))
+			local validB = b and (not self.deps.canStart or self.deps.canStart(b))
+			local ready = a ~= nil and b ~= nil and a ~= b and validA and validB
 			if ready and arena.state == "Open" then
 				arena.state = "Countdown"
 				arena.countdownEndsAt = now + self.deps.readyCountdown
@@ -127,9 +127,13 @@ function Lobby:Update(presence)
 end
 
 function Lobby:_begin(arena, a, b)
- if self.deps.canStart and (not self.deps.canStart(a) or not self.deps.canStart(b)) then
-  arena.state="Open";arena.countdownEndsAt=nil;arena.practiceAt=nil;self.deps.onChanged(arena.id);return
- end
+	if self.deps.canStart and (not self.deps.canStart(a) or not self.deps.canStart(b)) then
+		arena.state = "Open"
+		arena.countdownEndsAt = nil
+		arena.practiceAt = nil
+		self.deps.onChanged(arena.id)
+		return
+	end
 	arena.state = "InMatch"
 	arena.countdownEndsAt = nil
 	arena.practiceAt = nil

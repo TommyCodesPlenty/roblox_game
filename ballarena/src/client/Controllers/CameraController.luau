@@ -3,12 +3,13 @@
 	own movement controls off during a match and back on afterwards.
 
 	Both players get exactly the same view: straight at the playfield, ball 1 on the
-	left, ball 2 on the right. The distance is worked out from the screen's aspect
-	ratio every frame, so the whole 70 x 50 field (plus a margin) always fits on
-	desktop and on phones, leaving room at the top for the HUD.
+	left, ball 2 on the right. The playfield fills the screen: the distance is worked
+	out from the screen's aspect ratio every frame, so the whole field (plus a small
+	margin) always fits on desktop and on phones, leaving room at the top for the HUD.
 
-	Respawns: the camera is re-applied every frame while in a match, so a reset
-	character snaps straight back to the match view.
+	The camera is taken over the moment a match starts and re-applied every frame,
+	after Roblox's own camera script has run, so it can never drift back to the
+	player's character (also not after a respawn).
 ]]
 
 local Players = game:GetService("Players")
@@ -21,7 +22,7 @@ local CameraController = {}
 
 local player = Players.LocalPlayer
 local FOV = 50
-local MARGIN = 4 -- studs around the playfield
+local MARGIN = 5 -- studs around the playfield
 local TOP_RESERVED = 0.16 -- fraction of the screen used by the HUD
 local BOTTOM_RESERVED = 0.06
 
@@ -34,7 +35,9 @@ local function getControls()
 	local ok, controls = pcall(function()
 		local scripts = player:FindFirstChild("PlayerScripts")
 		local module = scripts and scripts:FindFirstChild("PlayerModule")
-		if not module then return nil end
+		if not module then
+			return nil
+		end
 		local playerModule = require(module)
 		return playerModule:GetControls()
 	end)
@@ -55,14 +58,14 @@ end
 -- Camera CFrame that fits the field for the current viewport. Exposed for AimController.
 function CameraController.ComputeCFrame(origin: CFrame, viewport: Vector2): CFrame
 	local combat = State.Config.Combat
-	local halfW = combat.FieldWidth / 2 + 16
-	local halfH = math.max(combat.FieldHeight / 2 + 10, math.abs(State.Config.Layout.FloorY) + 4)
+	local halfW = combat.FieldWidth / 2 + MARGIN
+	local halfH = combat.FieldHeight / 2 + MARGIN
 	local aspect = math.max(0.3, viewport.X / math.max(1, viewport.Y))
 	local tanHalf = math.tan(math.rad(FOV) / 2)
 	local usable = 1 - TOP_RESERVED - BOTTOM_RESERVED
 	local distForHeight = halfH / (tanHalf * usable)
 	local distForWidth = halfW / (tanHalf * aspect)
-	local distance = math.max(distForHeight, distForWidth) + 16
+	local distance = math.max(distForHeight, distForWidth)
 	-- Shift so the field sits in the middle of the usable (non-HUD) area
 	local totalHalfH = distance * tanHalf
 	local usableCentreFromTop = TOP_RESERVED + usable / 2 -- 0..1
@@ -76,7 +79,9 @@ local function apply()
 	if not origin or not camera then
 		return
 	end
-	camera.CameraType = Enum.CameraType.Scriptable
+	if camera.CameraType ~= Enum.CameraType.Scriptable then
+		camera.CameraType = Enum.CameraType.Scriptable
+	end
 	camera.FieldOfView = FOV
 	local cf = CameraController.ComputeCFrame(origin, camera.ViewportSize)
 	local now = os.clock()
@@ -101,7 +106,8 @@ local function enter()
 	local camera = Workspace.CurrentCamera
 	savedFov = camera and camera.FieldOfView or 70
 	setControlsEnabled(false)
-	RunService:BindToRenderStep("BallArenaCamera", Enum.RenderPriority.Camera.Value + 1, apply)
+	apply() -- straight away, so there is no frame of the old view
+	RunService:BindToRenderStep("BallArenaCamera", Enum.RenderPriority.Last.Value, apply)
 end
 
 local function exit()

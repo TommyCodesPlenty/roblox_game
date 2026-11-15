@@ -35,7 +35,9 @@ local function guiSignal(inst, name)
 	return guiSignals[key]
 end
 for _, className in { "TextButton", "Frame" } do
-	for _, ev in { "Activated", "InputBegan", "MouseEnter", "MouseLeave" } do
+	for _, ev in
+		{ "Activated", "InputBegan", "MouseEnter", "MouseLeave", "MouseButton1Down", "MouseButton1Up" }
+	do
 		pcall(roblox.implementProperty, className, ev, function(self)
 			return guiSignal(self, ev)
 		end)
@@ -54,9 +56,6 @@ roblox.implementMethod("Camera", "ViewportPointToRay", function(self, _x, _y)
 	return roblox.Ray.new(self.CFrame.Position, self.CFrame.LookVector)
 end)
 roblox.implementMethod("ParticleEmitter", "Emit", function() end)
-roblox.implementMethod("Workspace", "GetPropertyChangedSignal", function()
-	return Signal.new()
-end)
 
 local world = Harness.newWorld({ placePath = process.args[1] or "BallArena.rbxl" })
 world.fakes.RunService.isServer = false
@@ -77,6 +76,20 @@ do
 	r.Parent = net
 end
 net.Parent = rs
+-- RemoteFunctions the server would have created, answered by a pretend server
+for _, name in { "DispenseBall", "TravelToDispenser", "ClaimBall", "SetLoadoutSlot" } do
+	local r = Instance.new("RemoteFunction")
+	r.Name = name
+	r.Parent = rs.BallArena
+end
+local invoked = {}
+world.onInvokeServer = function(name, ...)
+	table.insert(invoked, { name, ... })
+	if name == "DispenseBall" then
+		return "Spark"
+	end
+	return true, nil
+end
 local camera = Instance.new("Camera")
 camera.Parent = world.workspace
 camera.ViewportSize = roblox.Vector2.new(1280, 720) -- read-only in Roblox, settable in Lune
@@ -85,6 +98,10 @@ world.workspace.CurrentCamera = camera
 local me = world.addPlayer("Alice", 101)
 world.fakes.Players.LocalPlayer = me
 world.localPlayer = me
+me:SetAttribute("Coins", 0)
+me:SetAttribute("BallInventory", '{"Default":1,"Heavy":2,"Gun":1}')
+me:SetAttribute("BallLoadout", '["Default","Heavy","Gun"]')
+me:SetAttribute("InventoryReady", true)
 local requests = {}
 world.remoteSignals.Request = world.remoteSignals.Request
 	or { OnServerEvent = Signal.new(), OnClientEvent = Signal.new() }
@@ -123,6 +140,86 @@ check(me.PlayerGui:FindFirstChild("BallArenaAim") ~= nil, "aim UI built")
 frames(5)
 check(ui.Lobby.Visible == true, "lobby instructions shown outside a match")
 
+---------------------------------------------------------------------------
+print("Lobby menus")
+local pg = me.PlayerGui
+local economy, bagGui, storeGui =
+	pg:FindFirstChild("BallEconomyUI"), pg:FindFirstChild("BallInventoryUI"), pg:FindFirstChild("BallStoreUI")
+check(economy ~= nil and bagGui ~= nil and storeGui ~= nil, "economy, bag and store menus built")
+check(#world.warnings == 0, "no errors while building the menus: " .. table.concat(world.warnings, " | "))
+if economy and bagGui and storeGui then
+	me:SetAttribute("Coins", 1250)
+	task.wait()
+	check(economy.Dock.Wallet.Amount.Text == "1,250", "coin counter shows the coins with a comma")
+	check(pg:FindFirstChild("BallArenaJuice") ~= nil, "coins fly to the counter when coins are earned")
+
+	-- Dispenser: walk up, press Dispense, the ball is revealed
+	world.fakes.ProximityPromptService.PromptTriggered:Fire({ Name = "OpenBallDispenser" }, me)
+	task.wait()
+	local panel = economy.Backdrop.Panel
+	check(
+		economy.Backdrop.Visible and panel.Title.Text == "Ball Dispenser",
+		"dispenser window opens at the machine"
+	)
+	local prizes = 0
+	for _, child in panel.DispenserContent.BallList:GetChildren() do
+		if child:IsA("TextButton") then
+			prizes += 1
+		end
+	end
+	check(prizes == 14, `every dispenser prize is listed with its chance ({prizes})`)
+	guiSignal(panel.DispenserContent.Stage.Dispense, "Activated"):Fire()
+	task.wait(1.3)
+	check(invoked[#invoked] and invoked[#invoked][1] == "DispenseBall", "Dispense asks the server")
+	check(panel.DispenserContent.Stage.Headline.Text == "You got Spark!", "the ball you won is revealed")
+	check(panel.DispenserContent.Stage.Reveal.Visible, "with its model on show")
+
+	-- Bag: opens from the dispenser on the new ball, shows details
+	guiSignal(panel.DispenserContent.Stage.OpenBag, "Activated"):Fire()
+	task.wait()
+	check(bagGui.Backdrop.Visible and bagGui:GetAttribute("Open") == true, "Open my bag opens the Ball Bag")
+	local bagPanel = bagGui.Backdrop.Panel
+	local owned = 0
+	for _, child in bagPanel.OwnedGrid:GetChildren() do
+		if child:IsA("TextButton") then
+			owned += 1
+		end
+	end
+	check(owned == 3, "the bag shows a card for every owned ball")
+	check(bagPanel.OwnedGrid.Heavy.Corner.Text == "x2", "cards show how many you own")
+	guiSignal(bagPanel.OwnedGrid.Heavy, "Activated"):Fire()
+	task.wait()
+	local details = bagPanel.Details.Content
+	check(details.BallName.Text == "Heavy", "selecting a ball shows it in detail")
+	check(details.Stage.Preview:FindFirstChildOfClass("WorldModel") ~= nil, "with a model of the ball")
+	check(details.Ability.Text.Text ~= "" and details.Description.Text ~= "", "and what it does")
+	check(details.HEALTH.Track.Value.Text == "158", "and its health")
+	check(
+		bagPanel.LoadoutSlots.Slot2.Select.BallName.Text == "Heavy",
+		"loadout slots show the equipped balls"
+	)
+	guiSignal(bagPanel.EquipAction, "Activated"):Fire()
+	task.wait()
+	local last = invoked[#invoked]
+	check(last[1] == "SetLoadoutSlot" and last[2] == "" and last[3] == 2, "unequip asks the server")
+	guiSignal(bagPanel.Close, "Activated"):Fire()
+	task.wait()
+	check(not bagGui.Backdrop.Visible, "the bag closes")
+
+	-- Daily goals
+	me:SetAttribute("DailyGoals", "{}")
+	guiSignal(economy.Dock.Navigation.Goals, "Activated"):Fire()
+	task.wait()
+	check(panel.Title.Text == "Daily Goals" and panel.DailyList.Visible, "daily goals window opens")
+	check(panel.DailyList.Goal1.Track.Progress.Text == "0 / 1", "goals show their progress")
+	guiSignal(panel.Close, "Activated"):Fire()
+	task.wait()
+	check(not economy.Backdrop.Visible, "the window closes")
+	check(#world.warnings == 0, "no errors using the menus: " .. table.concat(world.warnings, " | "))
+end
+
+---------------------------------------------------------------------------
+print("Match")
 local base = {
 	type = "State",
 	matchId = 1,
@@ -154,7 +251,8 @@ check(not ui.Intro.Visible, "intro hides itself")
 check(ui.HUD.Visible and not ui.Lobby.Visible, "match HUD replaces lobby UI")
 check(ui.Selection.Visible, "selection cards shown")
 check(ui.Selection.Card1.Visible and ui.Selection.Card3.Visible, "three cards")
-check(ui.Selection.Card1.Rarity.Text == "EPIC", "cards show the ball's rarity")
+check(ui.Selection.Card1.Rarity.Text == "RARE", "cards show the ball's rarity")
+check(ui.Selection.Card1:FindFirstChild("BallPreview", true) ~= nil, "cards show a model of the ball")
 check(camera.CameraType == roblox.Enum.CameraType.Scriptable, "fixed match camera")
 -- Click card 2
 guiSignal(ui.Selection.Card2, "Activated"):Fire()
@@ -236,7 +334,7 @@ send(state({
 check(ui.BigText.Text == "YOU WON THE ROUND", "round result shown")
 local loserHidden = false
 for _, d in visuals:GetDescendants() do
-	if d.Name == "Shell" and d.Parent.Name == "Gun" and d.Transparency == 1 then
+	if d.Name == "Gun" and d:IsA("BasePart") and d.Transparency == 1 then
 		loserHidden = true
 	end
 end
@@ -250,7 +348,9 @@ send(state({
 	matchResult = { outcome = 1, reason = "rounds", score = { 2, 0 } },
 }))
 check(ui.BigText.Text == "VICTORY!", "match result shown")
-check(#ui.Confetti:GetChildren() > 0, "confetti on a match win")
+check(#me.PlayerGui.BallArenaJuice:GetChildren() > 0, "confetti and stars on a match win")
+check(table.find(world.soundsPlayed, "Win") ~= nil, "win sound played")
+check(table.find(world.soundsPlayed, "Hit") ~= nil, "hit sound played")
 check(world.place:GetService("SoundService"):FindFirstChild("BallArenaSounds") ~= nil, "sound effects loaded")
 
 -- Lobby view of another arena

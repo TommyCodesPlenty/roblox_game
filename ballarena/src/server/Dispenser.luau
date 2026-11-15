@@ -1,77 +1,133 @@
+--[[
+	Dispenser: the Ball Dispenser stall, a big toy capsule machine. A red cabinet, a
+	clear globe full of capsules (one per ball you can win, in that ball's colour), a
+	sign with the price and a console you walk up to.
+
+	Names other scripts rely on (do not rename):
+	  BallDispenser.PrimaryPart ("Console") with the "OpenBallDispenser" prompt.
+	  The console faces +Z; "Go to dispenser" puts the player 6 studs in front of it.
+]]
+
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Shared = ReplicatedStorage.BallArena
+local Shared = ReplicatedStorage:WaitForChild("BallArena")
 local Economy = require(Shared.Economy)
 local Config = require(Shared.Config)
+local Build = require(script.Parent.Build)
+
 local Dispenser = {}
 
-function Dispenser.Build(parent)
+local WHITE = Color3.new(1, 1, 1)
+
+function Dispenser.PriceText(): string
+	return if Economy.RollCost == 0 then "FREE!" else `{Economy.RollCost} COINS`
+end
+
+function Dispenser.Build(parent: Instance, position: Vector3?)
 	local model = Instance.new("Model")
 	model.Name = "BallDispenser"
 	model.Parent = parent
-	local origin = Vector3.new(35, 0, -8)
-	local navy = Color3.fromRGB(23, 28, 51)
-	local cyan = Color3.fromRGB(84, 239, 255)
-	local violet = Color3.fromRGB(170, 105, 255)
+	local origin = position or Vector3.new(36, 0, -11)
+	local red = Build.color("Red")
+	local yellow = Build.color("Yellow")
 
-	local function part(name, position, size, color, material)
-		local p = Instance.new("Part")
-		p.Name = name
-		p.Anchored = true
-		p.Position = origin + position
-		p.Size = size
-		p.Color = color
-		p.Material = material or Enum.Material.SmoothPlastic
-		p.Parent = model
-		return p
+	local function at(x: number, y: number, z: number): Vector3
+		return origin + Vector3.new(x, y, z)
 	end
 
-	part("Platform", Vector3.new(0, .25, 1), Vector3.new(13, .5, 10), navy)
-	part("Cabinet", Vector3.new(0, 2.6, 0), Vector3.new(8, 4.7, 5), navy)
-	part("Trim", Vector3.new(0, 4.9, 0), Vector3.new(8.3, .25, 5.3), cyan, Enum.Material.Neon)
-	part("Crown", Vector3.new(0, 10.2, 0), Vector3.new(8.1, .35, 5.3), violet, Enum.Material.Neon)
-	for _, x in {-3.8, 3.8} do
-		for _, z in {-2.4, 2.4} do
-			part("LightRail", Vector3.new(x, 7.55, z), Vector3.new(.25, 5.2, .25), cyan, Enum.Material.Neon)
-		end
-	end
-	local glass = part("CapsuleChamber", Vector3.new(0, 7.55, 0), Vector3.new(7.8, 5.1, 4.9), cyan, Enum.Material.Glass)
-	glass.Transparency = .58
+	Build.disc(
+		model,
+		"Platform",
+		20,
+		0.5,
+		at(0, 0.25, 1),
+		Build.color("Purple"):Lerp(WHITE, 0.35),
+		{ CastShadow = false }
+	)
+	Build.disc(
+		model,
+		"PlatformRim",
+		22,
+		0.3,
+		at(0, 0.15, 1),
+		WHITE,
+		{ CanCollide = false, CastShadow = false }
+	)
+	Build.part(model, "Cabinet", Vector3.new(9, 5, 6), at(0, 3, 0), red)
+	Build.deco(model, "CabinetBand", Vector3.new(9.4, 0.8, 6.4), at(0, 5.4, 0), yellow)
+	Build.deco(model, "CabinetFoot", Vector3.new(9.6, 0.7, 6.6), at(0, 0.85, 0), WHITE)
+
+	-- The globe and its capsules
+	Build.ball(
+		model,
+		"CapsuleChamber",
+		9.5,
+		at(0, 10, 0),
+		Build.color("Blue"):Lerp(WHITE, 0.6),
+		{ Transparency = 0.6 }
+	)
 	local ids = Economy.GetPool(Config.Balls)
 	for i, id in ids do
-		local color = Color3.fromRGB(table.unpack(Config.Balls[id].visual.color))
 		local angle = (i - 1) / #ids * math.pi * 2
-		local capsule = part(id, Vector3.new(math.cos(angle) * 2.15, 7.55 + math.sin(angle) * .65, math.sin(angle) * 1.25), Vector3.one * 1.65, color, Enum.Material.Neon)
-		capsule.Shape = Enum.PartType.Ball
-		capsule.CanCollide = false
+		local ring = if i % 2 == 0 then 2.6 else 1.5
+		local y = 8.3 + (i % 3) * 1.25
+		Build.ball(
+			model,
+			id,
+			1.7,
+			at(math.cos(angle) * ring, y, math.sin(angle) * ring),
+			Build.rgb(Config.Balls[id].visual.color)
+		)
 	end
-	local light = Instance.new("PointLight")
-	light.Color = cyan
-	light.Range = 16
-	light.Brightness = 1.3
-	light.Parent = glass
+	Build.disc(model, "GlobeCap", 4, 1, at(0, 15, 0), red, { CanCollide = false, CastShadow = false })
+	Build.ball(model, "GlobeKnob", 2, at(0, 16, 0), yellow)
 
-	local panel = part("Console", Vector3.new(0, 3.1, 2.65), Vector3.new(6.5, 2.6, .4), Color3.fromRGB(45, 33, 79))
-	part("Chute", Vector3.new(0, 1.05, 2.57), Vector3.new(2.8, .8, .3), Color3.fromRGB(9, 13, 26))
-	local sign = Instance.new("SurfaceGui")
-	sign.Face = Enum.NormalId.Back
-	sign.LightInfluence = 0
-	sign.Parent = panel
-	local title = Instance.new("TextLabel")
-	title.Size = UDim2.fromScale(1, 1)
-	title.BackgroundTransparency = 1
-	title.Font = Enum.Font.FredokaOne
-	title.TextScaled = true
-	title.TextColor3 = cyan
-	title.Text = "BALL DISPENSER\n" .. (if Economy.RollCost == 0 then "FREE · TESTING" else Economy.RollCost .. " COINS")
-	title.Parent = sign
+	-- Chute and handle
+	Build.deco(model, "Chute", Vector3.new(3, 1.6, 0.5), at(-2.4, 1.9, 3.1), Build.Outline)
+	Build.deco(model, "ChuteFlap", Vector3.new(3.4, 0.4, 0.7), at(-2.4, 2.9, 3.2), WHITE)
+	Build.disc(
+		model,
+		"Handle",
+		2,
+		0.6,
+		CFrame.new(at(2.6, 2.2, 3.2)) * CFrame.Angles(math.pi / 2, 0, 0),
+		yellow,
+		{ CanCollide = false, CastShadow = false }
+	)
+	Build.deco(model, "HandleBar", Vector3.new(2.4, 0.5, 0.5), at(2.6, 2.2, 3.6), WHITE)
+
+	-- Console: the sign you walk up to
+	local console = Build.part(
+		model,
+		"Console",
+		Vector3.new(8, 2.4, 0.5),
+		at(0, 4.4, 3.2),
+		Build.color("Blue"),
+		{ CanCollide = false }
+	)
+	Build.deco(model, "ConsoleBack", Vector3.new(8.8, 3.2, 0.3), at(0, 4.4, 3.0), WHITE)
+	local text = Build.sign(console, Enum.NormalId.Back, "BALL DISPENSER\n" .. Dispenser.PriceText(), yellow)
+	text.Name = "Title"
+
+	-- A flag sign on top so it can be found from far away
+	local flag = Build.part(
+		model,
+		"Flag",
+		Vector3.new(10, 2.6, 0.5),
+		at(0, 18.6, 0),
+		Build.color("Green"),
+		{ CanCollide = false, CastShadow = false }
+	)
+	Build.deco(model, "FlagPole", Vector3.new(0.4, 2, 0.4), at(0, 17, 0), WHITE)
+	Build.sign(flag, Enum.NormalId.Back, "WIN A BALL!", WHITE)
+
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "OpenBallDispenser"
 	prompt.ObjectText = "Ball Dispenser"
 	prompt.ActionText = "View prizes"
-	prompt.MaxActivationDistance = 10
+	prompt.MaxActivationDistance = 12
 	prompt.RequiresLineOfSight = false
-	prompt.Parent = panel
-	model.PrimaryPart = panel
+	prompt.Parent = console
+	model.PrimaryPart = console
 	return model
 end
 

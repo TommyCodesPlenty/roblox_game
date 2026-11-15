@@ -12,4 +12,6 @@ return table.freeze({
 	Layout = require(script.Layout),
 	Practice = require(script.Practice),
 	Sides = require(script.Sides),
+	Theme = require(script.Theme),
+	Sounds = require(script.Sounds),
 })

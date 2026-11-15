@@ -35,7 +35,9 @@ function Gun.Step(sim, ball, state, _dt, _pendingDamage)
 		local radius = if critical then def.criticalRadius else def.projectileRadius
 		local damage = if critical then def.criticalDamage else def.damage
 		local text = def.projectileTexts and def.projectileTexts[state.shots % #def.projectileTexts + 1]
-		if critical then text = def.criticalText end
+		if critical then
+			text = def.criticalText
+		end
 		local spawnDist = ball.radius + radius + 0.05
 		local count = def.projectileCount or 1
 		local spread = math.rad(def.spreadDegrees or 0)

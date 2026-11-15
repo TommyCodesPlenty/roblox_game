@@ -73,6 +73,19 @@ local function confirm()
 	Net.Request:FireServer("Aim", m.matchId, m.round, aim.X, aim.Y)
 end
 
+local OUTLINE = Color3.fromRGB(22, 30, 72)
+
+-- Thick dark outline: around a frame or button, or around the letters of a label.
+local function outline(target: Instance, thickness: number)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = OUTLINE
+	stroke.Thickness = thickness
+	if not target:IsA("TextLabel") then
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	end
+	stroke.Parent = target
+end
+
 local function makeArrowPart(name: string, size: Vector3): Part
 	local p = Instance.new("Part")
 	p.Name = name
@@ -81,7 +94,7 @@ local function makeArrowPart(name: string, size: Vector3): Part
 	p.CanQuery = false
 	p.CanTouch = false
 	p.CastShadow = false
-	p.Material = Enum.Material.Neon
+	p.Material = Enum.Material.SmoothPlastic
 	p.Size = size
 	p.Parent = arrowFolder
 	return p
@@ -101,15 +114,23 @@ local function buildGui()
 	confirmButton.AnchorPoint = Vector2.new(0.5, 1)
 	confirmButton.Position = UDim2.new(0.5, 0, 1, -12)
 	confirmButton.Size = UDim2.new(0.22, 0, 0.09, 0)
-	confirmButton.BackgroundColor3 = Color3.fromRGB(60, 200, 110)
+	confirmButton.BackgroundColor3 = Color3.fromRGB(88, 214, 80)
+	confirmButton.AutoButtonColor = false
 	confirmButton.TextColor3 = Color3.new(1, 1, 1)
-	confirmButton.Font = Enum.Font.GothamBlack
+	confirmButton.TextStrokeColor3 = OUTLINE
+	confirmButton.TextStrokeTransparency = 0
+	confirmButton.Font = Enum.Font.FredokaOne
 	confirmButton.TextScaled = true
 	confirmButton.Text = "CONFIRM"
 	confirmButton.Parent = gui
 	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0.25, 0)
+	c.CornerRadius = UDim.new(0.3, 0)
 	c.Parent = confirmButton
+	outline(confirmButton, 4)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0.14, 0)
+	pad.PaddingBottom = UDim.new(0.14, 0)
+	pad.Parent = confirmButton
 	local sc = Instance.new("UISizeConstraint")
 	sc.MinSize = Vector2.new(140, 44)
 	sc.MaxSize = Vector2.new(320, 70)
@@ -123,8 +144,8 @@ local function buildGui()
 	hint.Size = UDim2.new(0.6, 0, 0, 28)
 	hint.BackgroundTransparency = 1
 	hint.TextColor3 = Color3.new(1, 1, 1)
-	hint.TextStrokeTransparency = 0.3
-	hint.Font = Enum.Font.GothamBold
+	hint.Font = Enum.Font.FredokaOne
+	outline(hint, 2.5)
 	hint.TextScaled = true
 	hint.Text = ""
 	hint.Parent = gui
@@ -135,8 +156,8 @@ local function buildGui()
 	touchPad.AnchorPoint = Vector2.new(1, 1)
 	touchPad.Position = UDim2.new(1, -16, 1, -16)
 	touchPad.Size = UDim2.fromScale(0.26, 0.42)
-	touchPad.BackgroundColor3 = Color3.fromRGB(20, 20, 30)
-	touchPad.BackgroundTransparency = 0.35
+	touchPad.BackgroundColor3 = Color3.fromRGB(62, 150, 255)
+	touchPad.BackgroundTransparency = 0.25
 	touchPad.Active = true
 	touchPad.Visible = false
 	touchPad.Parent = gui
@@ -146,12 +167,14 @@ local function buildGui()
 	local pc = Instance.new("UICorner")
 	pc.CornerRadius = UDim.new(0.5, 0)
 	pc.Parent = touchPad
+	outline(touchPad, 4)
 	local padLabel = Instance.new("TextLabel")
 	padLabel.Size = UDim2.new(1, 0, 0.18, 0)
 	padLabel.Position = UDim2.fromScale(0, 0.06)
 	padLabel.BackgroundTransparency = 1
 	padLabel.TextColor3 = Color3.new(1, 1, 1)
-	padLabel.Font = Enum.Font.GothamBold
+	padLabel.Font = Enum.Font.FredokaOne
+	outline(padLabel, 2)
 	padLabel.TextScaled = true
 	padLabel.Text = "DRAG TO AIM"
 	padLabel.Parent = touchPad
@@ -159,8 +182,9 @@ local function buildGui()
 	touchKnob.AnchorPoint = Vector2.new(0.5, 0.5)
 	touchKnob.Position = UDim2.fromScale(0.5, 0.5)
 	touchKnob.Size = UDim2.fromScale(0.25, 0.25)
-	touchKnob.BackgroundColor3 = Color3.fromRGB(255, 230, 60)
+	touchKnob.BackgroundColor3 = Color3.fromRGB(255, 221, 51)
 	touchKnob.Parent = touchPad
+	outline(touchKnob, 3)
 	local kc = Instance.new("UICorner")
 	kc.CornerRadius = UDim.new(0.5, 0)
 	kc.Parent = touchKnob

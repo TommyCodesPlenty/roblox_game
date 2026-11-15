@@ -13,6 +13,7 @@
 
 local process = require("@lune/process")
 local task = require("@lune/task")
+local serde = require("@lune/serde")
 local roblox = require("@lune/roblox")
 local Harness = require("./harness")
 
@@ -36,6 +37,7 @@ local function startServer(opts)
 	local world = Harness.newWorld(opts)
 	local main = world.place:GetService("ServerScriptService").BallArena.Main
 	world.runScript(main)
+	world.syncPositions(world.workspace.BallArena)
 	return world
 end
 
@@ -317,7 +319,12 @@ w2.removePlayer(P)
 task.wait()
 check(store.data["u_201"].wins == 6, "win saved on leave (5 -> 6)")
 check(store.data["u_201"].losses == 2, "other stats preserved")
-check(#store.data["u_201"].ownedBalls == 3, "owned balls saved")
+local savedP = store.data["u_201"]
+check(
+	savedP.ballCounts.Default == 1 and savedP.ballCounts.Heavy == 1 and savedP.ballCounts.Gun == 1,
+	"owned balls saved as counts"
+)
+check(savedP.coins >= 100, "coins for the win saved")
 
 -- New player, no data yet
 local w3store = Harness.fakeDataStore()
@@ -328,7 +335,93 @@ task.wait()
 check(N:GetAttribute("SaveMode") == "Saved" and N:GetAttribute("Wins") == 0, "new player starts at 0")
 w3.removePlayer(N)
 task.wait()
-check(w3store.data["u_301"] == nil, "nothing to save -> no write")
+local newRecord = w3store.data["u_301"]
+check(
+	newRecord == nil or (newRecord.ballCounts.Default == 1 and (newRecord.wins or 0) == 0),
+	"a new player's first record holds the starter balls and no wins"
+)
+
+---------------------------------------------------------------------------
+print("World")
+local lobbyModel = w3.workspace.BallArena.MainLobby
+local showcase = 0
+for _, child in lobbyModel.Showcase:GetChildren() do
+	if child:GetAttribute("BallId") then
+		showcase += 1
+	end
+end
+check(showcase == 18, "showcase has a pedestal for all 18 balls")
+check(lobbyModel.StoreInteraction:FindFirstChild("OpenBallStore") ~= nil, "store counter has its prompt")
+check(
+	lobbyModel.BallDispenser.PrimaryPart:FindFirstChild("OpenBallDispenser") ~= nil,
+	"dispenser has its prompt"
+)
+check(w3.workspace.BallArena:FindFirstChild("LobbySpawn") ~= nil, "spawn point exists")
+local Layout = w3.require(w3.place:GetService("ReplicatedStorage").BallArena.Config).Layout
+local onHub = true
+for index = 1, Layout.ArenaCount do
+	for _, exit in Layout.ExitPositions do
+		local p = Layout.GetOrigin(index):PointToWorldSpace(exit)
+		if math.abs(p.Z) > 28 or math.abs(p.X) > 250 then
+			onHub = false
+		end
+	end
+end
+check(onHub, "players leaving a match are put down on the hub island")
+local plastic = true
+for _, d in w3.workspace.BallArena:GetDescendants() do
+	if d:IsA("BasePart") and d.Material ~= roblox.Enum.Material.SmoothPlastic then
+		plastic = false
+	end
+end
+check(plastic, "every world part is SmoothPlastic (no neon)")
+
+---------------------------------------------------------------------------
+print("Economy: dispenser, store and loadout")
+local w4 = startServer({ dataStore = Harness.fakeDataStore(), seed = 21 })
+task.wait()
+local R = w4.addPlayer("Rio", 401)
+task.wait()
+local lobby4 = w4.workspace.BallArena.MainLobby
+local function bagOf(p)
+	return serde.decode("json", p:GetAttribute("BallInventory"))
+end
+local function totalOf(p)
+	local n = 0
+	for _, c in bagOf(p) do
+		n += c
+	end
+	return n
+end
+check(totalOf(R) == 3, "new player owns the three starter balls")
+check(w4.invokeHandlers.DispenseBall(R) == nil, "dispenser refuses a player who is far away")
+w4.moveTo(R, lobby4.BallDispenser.PrimaryPart.CFrame.Position + roblox.Vector3.new(0, 0, 6))
+local won = w4.invokeHandlers.DispenseBall(R)
+check(type(won) == "string" and totalOf(R) == 4, "one dispenser turn puts exactly one ball in the bag")
+check(R:GetAttribute("Coins") == 0, "a free turn costs no coins")
+check(w4.invokeHandlers.ClaimBall(R, "Verity") ~= true, "store claim refused away from the store")
+w4.moveTo(R, lobby4.ShopArea.CFrame.Position)
+task.wait(0.6)
+check(
+	w4.invokeHandlers.ClaimBall(R, "Verity") == true and bagOf(R).Verity == 1,
+	"free ball claimed at the store"
+)
+task.wait(0.6)
+w4.invokeHandlers.ClaimBall(R, "Verity")
+check(bagOf(R).Verity == 1, "a free ball can only be claimed once")
+task.wait(0.6)
+check(w4.invokeHandlers.ClaimBall(R, "Supernova") ~= true, "a dispenser-only ball cannot be claimed")
+task.wait(0.3)
+local changed = w4.invokeHandlers.SetLoadoutSlot(R, "Verity", 1)
+check(
+	changed == true and serde.decode("json", R:GetAttribute("BallLoadout"))[1] == "Verity",
+	"an owned ball can be equipped"
+)
+task.wait(0.3)
+local unowned = if bagOf(R).Rift then "Bastion" else "Rift"
+if not bagOf(R)[unowned] then
+	check(w4.invokeHandlers.SetLoadoutSlot(R, unowned, 2) ~= true, "an unowned ball cannot be equipped")
+end
 
 print(`\n{passed} passed, {failed} failed`)
 process.exit(if failed > 0 then 1 else 0)

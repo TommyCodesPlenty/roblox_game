@@ -41,9 +41,9 @@ local rateLimits = {} -- [player] = { tokens, last }
 local rng = Random.new()
 
 local PAD_COLORS = {
-	Open = Color3.fromRGB(70, 220, 120),
-	Reserved = Color3.fromRGB(255, 200, 60),
-	Disabled = Color3.fromRGB(90, 90, 100),
+	Open = Color3.fromRGB(88, 214, 80),
+	Reserved = Color3.fromRGB(255, 221, 51),
+	Disabled = Color3.fromRGB(190, 198, 214),
 }
 
 ---------------------------------------------------------------------------
@@ -83,7 +83,10 @@ local function refreshArenaVisuals(arenaId: number)
 			pad.label.Text = "In match"
 		elseif occupant then
 			pad.part.Color = PAD_COLORS.Reserved
-			pad.label.Text = if occupant:GetAttribute("LoadoutMessage") and occupant:GetAttribute("LoadoutMessage")~="" then "Complete loadout" else occupant.DisplayName
+			pad.label.Text = if occupant:GetAttribute("LoadoutMessage")
+					and occupant:GetAttribute("LoadoutMessage") ~= ""
+				then "Complete loadout"
+				else occupant.DisplayName
 		else
 			pad.part.Color = PAD_COLORS.Open
 			pad.label.Text = "Open"
@@ -167,7 +170,10 @@ local function onMatchEnded(match)
 		local player = match.players[side]
 		if matchByPlayer[player] == match then
 			matchByPlayer[player] = nil
-   if typeof(player)=="Instance" then player:SetAttribute("LoadoutLocked",false);player:SetAttribute("LoadoutMessage","") end
+			if typeof(player) == "Instance" then
+				player:SetAttribute("LoadoutLocked", false)
+				player:SetAttribute("LoadoutMessage", "")
+			end
 		end
 	end
 	if matchByArena[match.arenaId] == match then
@@ -219,17 +225,22 @@ local function botThink(match, bot, message)
 end
 
 local function getReadyLoadout(player)
- if isBot(player) then return table.clone(Config.Inventory.StarterBalls) end
- local slots,message=DataService.GetLoadout(player)
- player:SetAttribute("LoadoutMessage",if slots then "" else message)
- return slots
+	if isBot(player) then
+		return table.clone(Config.Inventory.StarterBalls)
+	end
+	local slots, message = DataService.GetLoadout(player)
+	player:SetAttribute("LoadoutMessage", if slots then "" else message)
+	return slots
 end
 
 local function startMatch(arenaId: number, playerA: Player, playerB: Player)
- local left,right=getReadyLoadout(playerA),getReadyLoadout(playerB)
- if not left or not right then lobby:MatchEnded(arenaId,{playerA,playerB});return end
- local locked={[playerA]=left,[playerB]=right}
- local match
+	local left, right = getReadyLoadout(playerA), getReadyLoadout(playerB)
+	if not left or not right then
+		lobby:MatchEnded(arenaId, { playerA, playerB })
+		return
+	end
+	local locked = { [playerA] = left, [playerB] = right }
+	local match
 	match = Match.new(arenaId, playerA, playerB, {
 		now = function()
 			return Workspace:GetServerTimeNow()
@@ -238,7 +249,9 @@ local function startMatch(arenaId: number, playerA: Player, playerB: Player)
 		config = Config,
 		abilities = Abilities,
 		modules = { CombatSim = CombatSim, Sampling = Sampling, MatchRules = MatchRules },
-		getLoadout = function(player) return table.clone(locked[player]) end,
+		getLoadout = function(player)
+			return table.clone(locked[player])
+		end,
 		send = function(player, message)
 			if isBot(player) then
 				botThink(match, player, message)
@@ -268,7 +281,11 @@ local function startMatch(arenaId: number, playerA: Player, playerB: Player)
 	matchByArena[arenaId] = match
 	matchByPlayer[playerA] = match
 	matchByPlayer[playerB] = match
- for _,p in {playerA,playerB} do if not isBot(p) then p:SetAttribute("LoadoutLocked",true) end end
+	for _, p in { playerA, playerB } do
+		if not isBot(p) then
+			p:SetAttribute("LoadoutLocked", true)
+		end
+	end
 	SimScheduler.Add(match)
 	local ok, err = pcall(match.Start, match)
 	if not ok then
@@ -418,7 +435,9 @@ function ArenaService.Init()
 			return Workspace:GetServerTimeNow()
 		end,
 		readyCountdown = Config.Timing.ReadyCountdown,
-  canStart = function(player) return getReadyLoadout(player)~=nil end,
+		canStart = function(player)
+			return getReadyLoadout(player) ~= nil
+		end,
 		practiceWait = Config.Practice.WaitSeconds,
 		makeBot = if Config.Practice.Enabled then makeBot else nil,
 		arenaCount = Config.Layout.ArenaCount,

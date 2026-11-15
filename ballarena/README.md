@@ -1,11 +1,20 @@
-# Ball Arena (1v1 prototype)
+# Ball Arena (1v1)
 
-A lobby with 10 numbered arenas. Two players stand on an arena's pads, and a 1v1 starts:
-each round both secretly pick a ball, secretly aim, and the balls launch and fight on
-their own. First to 2 round wins takes the match.
+A sunny island lobby with 10 numbered arenas. Two players stand on an arena's pads, and a
+1v1 starts: each round both secretly pick a ball from their loadout, secretly aim, and the
+balls launch and fight on their own. First to 2 round wins takes the match.
+
+Around the fights: 18 toy balls in five rarities, a coin counter, daily goals, a Ball
+Dispenser (capsule machine), a Ball Store with free balls, and a Ball Bag where you pick
+the three balls you take into an arena.
 
 This is a separate Rojo project from Cast Into The Sky. It lives in `ballarena/` and
 `ballarena.project.json`, and it doesn't touch `src/` or `default.project.json`.
+
+> **Rojo overwrites Studio.** When Rojo connects, the `BallArena` folders in Studio are
+> replaced by the files in this repository. Anything built by hand in those folders is
+> lost. So: change the game in these files, or copy Studio-only work here first
+> (`_studio_export/` holds earlier copies).
 
 ## Play it in Studio
 
@@ -32,8 +41,12 @@ no map.
 | Pad cancel | Step off a pad during the 3 s countdown. It should cancel. |
 | Selection timeout | Don't click a card. After 12 s a random offered ball is picked. |
 | Aim timeout | Don't confirm. After 8 s you launch towards the opponent's start. |
-| Damage | Default vs Heavy: one bump takes Default 100→90 and Heavy 150→135. |
-| Gun Ball | First shot at 3 s, then one every 3 s, 5 damage each. Shots fly straight. |
+| Damage | Default vs Heavy: one bump costs each ball the other's body damage (see `Config/Balls.luau`). |
+| Gun Ball | Fires straight shots at the opponent on a timer. Shots never home in. |
+| Camera | From the first second of a match the screen shows the playfield, not your character. |
+| Dispenser | Walk to the capsule machine, press Dispense. The ball pops out and is in your bag. |
+| Store | Walk to the Ball Store counter and claim the four free balls. |
+| Bag | Press BAG. Pick a ball to see its model, stats and ability, and equip three. |
 | Respawn | Press Esc → Reset Character mid-match. You stay in the match, and the camera comes back. |
 | Disconnect | Close one player window mid-match. The other wins by forfeit. |
 | Practice bot | Press Play alone and stand on a pad for 6 s. A bot joins. |
@@ -50,8 +63,7 @@ Change only the files in `ballarena/src/shared/Config/`:
 - `Balls.luau`: health, impact damage, Gun Ball shot timing, damage, speed and lifetime, colours.
 - `Combat.luau`: ball radius (4), start speed (32) and how fast it ramps up, field size (50 × 36), hit cooldown, snapshot rates.
 - `Sides.luau`: the blue (left) and red (right) player colours.
-- `Theme.luau`: the Neon Arcade colour palette used by the lobby, the arenas and the menus.
-- `Rarity.luau`: the rarity tiers (looks only: card colour, trail length, orbiting sparks).
+- `Theme.luau`: the cartoon colour palette used by the world, the arenas and every menu.
 - `Sounds.luau`: which sound plays for each event, with volume and pitch.
 - `Practice.luau`: the practice bot (on/off, wait time, how well it aims).
 - `Timing.luau`: countdown, selection, aiming, launch, combat, result durations.
@@ -59,36 +71,43 @@ Change only the files in `ballarena/src/shared/Config/`:
 - `Inventory.luau`: which balls new players own.
 - `Layout.luau`: number of arenas and where they are placed.
 
+Coins and rarities are in `shared/Economy.luau` (coins per win, dispenser price, the
+chance of each rarity) and `shared/Daily.luau` (the daily goals and their rewards).
+
 ## Add a new ball
 
 1. Copy a block in `Config/Balls.luau` and give it a new `id` (for example `Spiky`), a name,
-   stats, a `rarity`, and its looks: `style` (which model), `color` (shell) and `accent` (glow).
-   For a new shape, add one function to `STYLES` in `client/Visuals/BallModels.luau`.
-2. Give it to players by adding the id to `Config/Inventory.luau` (`StarterBalls`). You can
-   also grant it later with `DataService.GrantBall(player, "Spiky")`, which saves it.
-3. If it needs a special power, copy `Sim/Abilities/Gun.luau` to a new file (for example
-   `Spikes.luau`), keep the `Init` / `Step` / `Snapshot` functions, add one line to
-   `Sim/Abilities/init.luau`, and set `ability = { type = "Spikes", ... }` on the ball.
-   Abilities run inside the shared 2D simulation, so the server stays in charge.
-
-Cards are sampled from each player's owned list, so a bigger collection just works.
-Each round offers 3 random distinct balls.
+   a description, stats, a `rarity` and a `visual.color`. Keep `material = "SmoothPlastic"`.
+2. Give it a face: add `function LOOKS.Spiky(pen) ... end` in `shared/BallVisuals.luau`.
+   Without one it gets the plain friendly face. Rarity effects (shine, sparkles, aura,
+   orbiting stars) are added automatically from its `rarity`.
+3. It is in the dispenser automatically. For a free store ball set `freeClaim = true` and
+   add its id to `shared/StoreCatalogue.luau`. For a starter ball add it to
+   `Config/Inventory.luau`.
+4. If it needs a special power, copy `Sim/Abilities/Gun.luau` to a new file, keep the
+   `Init` / `Step` / `Snapshot` functions, add one line to `Sim/Abilities/init.luau`, and
+   set `ability = { type = "...", ... }` on the ball. Abilities run inside the shared 2D
+   simulation, so the server stays in charge.
 
 ## How the code is organised
 
 | Where | What |
 |---|---|
 | `shared/Sim/CombatSim.luau` | Fixed-step 2D fight in arena-local X/Y. Handles bounces, overlap separation, anti-tunnelling, once-per-encounter damage, and simultaneous KO = draw |
-| `shared/Sim/Abilities/` | Ability modules (Gun) |
+| `shared/Sim/Abilities/` | Ability modules (Gun, CR6, Verity, Zone, Bat) |
+| `shared/BallVisuals.luau` | What each ball looks like: face, accessory and rarity effects (looks only) |
+| `shared/Economy.luau`, `Daily.luau`, `Loadout.luau`, `StoreCatalogue.luau` | Coins, rarities and odds, daily goals, loadout rules, store items |
 | `server/Match.luau` | One match's state machine (selection → aiming → launch → combat → results) |
 | `server/Lobby.luau` | Pad reservations and ready countdowns for all arenas |
 | `server/ArenaService.luau` | Builds arenas, checks pads by position, validates remotes, handles respawn and disconnect |
 | `server/SimScheduler.luau` | The single Heartbeat loop that steps every active match |
-| `server/DataService.luau` | Saves owned balls and W/L/D. A failed load gives temporary mode with no overwrites |
-| `server/ArenaBuilder.luau` | Builds the Neon Arcade lobby and arenas out of parts (no uploaded assets) |
-| `client/Controllers/` | State, Camera, Sound, Aim, Render (interpolated visuals) and UI |
-| `client/Visuals/BallModels.luau` | What each ball looks like (looks only, the collision circle is the same for all) |
-| `client/Visuals/Effects.luau` | Hit bursts, shock rings, knockouts and win effects |
+| `server/DataService.luau` | Saves balls, loadout, coins, daily goals and W/L/D. A failed load gives temporary mode with no overwrites |
+| `server/Build.luau` | Helpers for the cartoon world: islands, trees, fences, clouds, signs |
+| `server/ArenaBuilder.luau` | Builds the sky, the islands, bridges and the arenas out of parts (no uploaded assets) |
+| `server/LobbyExtension.luau`, `Dispenser.luau` | The hub: plaza, store stall, ball showcase, capsule machine |
+| `client/Controllers/Kit.luau` | The menu style in one place: chunky text, buttons, windows, confetti, flying coins, sounds |
+| `client/Controllers/BallCard.luau` | How a ball is shown in menus (small card and the detailed card) |
+| `client/Controllers/` | State, Camera, Aim, Render (balls, pops, showcase), UI (match screens), EconomyUI (coins, goals, dispenser), Inventory (bag), Store |
 
 ## Automated checks (optional, free)
 

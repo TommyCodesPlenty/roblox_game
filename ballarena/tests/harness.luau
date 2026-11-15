@@ -13,6 +13,7 @@
 
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
+local serde = require("@lune/serde")
 local roblox = require("@lune/roblox")
 local task = require("@lune/task")
 
@@ -76,6 +77,8 @@ function Harness.newWorld(opts)
 		playerAdded = Signal.new(),
 		playerRemoving = Signal.new(),
 		warnings = {},
+		invokeHandlers = {}, -- [remoteFunctionName] = the server's OnServerInvoke
+		soundsPlayed = {}, -- names of sounds played with SoundService:PlayLocalSound
 		dataStore = opts.dataStore, -- fake store table or nil (= DataStores unavailable)
 	}
 
@@ -87,12 +90,37 @@ function Harness.newWorld(opts)
 	if not implemented then
 		implemented = true
 		-- Engine methods/properties Lune doesn't implement
-		roblox.implementMethod("Instance", "WaitForChild", function(self, name)
+		roblox.implementMethod("Instance", "WaitForChild", function(self, name, timeout)
 			local child = self:FindFirstChild(name)
+			if not child and timeout then
+				return nil -- like Roblox: a timed-out wait gives nil
+			end
 			if not child then
 				error(`WaitForChild: {name} not found under {self:GetFullName()}`)
 			end
 			return child
+		end)
+		-- Change signals exist but never fire by themselves here (no engine to fire them)
+		local changeSignals = {}
+		local function changeSignal(self, kind, name)
+			local key = `{self:GetFullName()}|{kind}|{name}`
+			changeSignals[key] = changeSignals[key] or Signal.new()
+			return changeSignals[key]
+		end
+		Harness.changeSignal = changeSignal
+		roblox.implementMethod("Instance", "GetPropertyChangedSignal", function(self, name)
+			return changeSignal(self, "property", name)
+		end)
+		roblox.implementMethod("Instance", "GetAttributeChangedSignal", function(self, name)
+			return changeSignal(self, "attribute", name)
+		end)
+		for _, event in { "ChildAdded", "ChildRemoved" } do
+			roblox.implementProperty("Instance", event, function(self)
+				return changeSignal(self, "event", event)
+			end)
+		end
+		roblox.implementMethod("SoundService", "PlayLocalSound", function(_, sound)
+			table.insert(Harness.current.soundsPlayed, sound.Name)
 		end)
 		for _, className in { "Part", "SpawnLocation" } do
 			roblox.implementProperty(className, "Position", function(self)
@@ -108,6 +136,7 @@ function Harness.newWorld(opts)
 			local root = self:FindFirstChild("HumanoidRootPart")
 			if root then
 				root.CFrame = cf
+				root.Position = cf.Position -- Lune stores Position separately from CFrame
 			end
 		end)
 		roblox.implementMethod("Workspace", "GetServerTimeNow", function()
@@ -146,6 +175,21 @@ function Harness.newWorld(opts)
 				sig(self).OnServerEvent:Fire(w.localPlayer, ...)
 			end)
 		end
+		-- RemoteFunctions: the server's handler is kept per world; a client call runs it directly
+		roblox.implementProperty("RemoteFunction", "OnServerInvoke", function(self)
+			return Harness.current.invokeHandlers[self.Name]
+		end, function(self, fn)
+			Harness.current.invokeHandlers[self.Name] = fn
+		end)
+		roblox.implementMethod("RemoteFunction", "InvokeServer", function(self, ...)
+			local w = Harness.current
+			local handler = w.invokeHandlers[self.Name]
+			if w.onInvokeServer then
+				return w.onInvokeServer(self.Name, ...)
+			end
+			assert(handler, "no OnServerInvoke for " .. self.Name)
+			return handler(w.localPlayer, ...)
+		end)
 	end
 	Harness.current = world
 
@@ -209,6 +253,9 @@ function Harness.newWorld(opts)
 		TouchEnabled = opts.touch or false,
 		MouseEnabled = not opts.touch,
 	}
+	function UserInputService:GetPropertyChangedSignal()
+		return Signal.new()
+	end
 	function UserInputService:GetMouseLocation()
 		return roblox.Vector2.new(400, 300)
 	end
@@ -218,7 +265,22 @@ function Harness.newWorld(opts)
 		return roblox.Vector2.new(0, 36), roblox.Vector2.zero
 	end
 
+	local HttpService = {}
+	function HttpService:JSONEncode(value)
+		return serde.encode("json", value)
+	end
+	function HttpService:JSONDecode(text)
+		return serde.decode("json", text)
+	end
+
+	local ProximityPromptService = { PromptTriggered = Signal.new() }
+	local Debris = {}
+	function Debris:AddItem() end
+
 	local fakes = {
+		HttpService = HttpService,
+		ProximityPromptService = ProximityPromptService,
+		Debris = Debris,
 		Players = Players,
 		RunService = RunService,
 		DataStoreService = DataStoreService,
@@ -232,6 +294,15 @@ function Harness.newWorld(opts)
 	function game:GetService(name)
 		return fakes[name] or place:GetService(name)
 	end
+	-- game.ReplicatedStorage, game.Workspace, ... work like GetService
+	setmetatable(game, {
+		__index = function(_, name)
+			local ok, service = pcall(function()
+				return fakes[name] or place:GetService(name)
+			end)
+			return if ok then service else nil
+		end,
+	})
 	function game:BindToClose(fn)
 		table.insert(world.bindToClose, fn)
 	end
@@ -253,6 +324,23 @@ function Harness.newWorld(opts)
 		return r
 	end
 
+	-- Lune has no layout engine, so new GUI objects get a fake on-screen size
+	local WorldInstance = {
+		new = function(className, parent)
+			local inst = Instance.new(className)
+			if inst:IsA("GuiObject") then
+				inst.AbsolutePosition = roblox.Vector2.new(500, 600)
+				inst.AbsoluteSize = roblox.Vector2.new(200, 60)
+			elseif inst:IsA("LayerCollector") then
+				inst.AbsoluteSize = roblox.Vector2.new(1280, 720)
+			end
+			if parent then
+				inst.Parent = parent
+			end
+			return inst
+		end,
+	}
+
 	local cache = {}
 	local function env(scriptInstance)
 		return {
@@ -262,7 +350,8 @@ function Harness.newWorld(opts)
 			require = function(target)
 				return world.require(target)
 			end,
-			Instance = Instance,
+			Instance = WorldInstance,
+			ColorSequenceKeypoint = roblox.ColorSequenceKeypoint,
 			Vector3 = roblox.Vector3,
 			Vector2 = roblox.Vector2,
 			CFrame = roblox.CFrame,
@@ -342,9 +431,22 @@ function Harness.newWorld(opts)
 			Parent = Players,
 			CharacterAdded = Signal.new(),
 		}
+		local attributeSignals = {}
 		function player:SetAttribute(k, v)
+			local old = attributes[k]
 			attributes[k] = v
+			if old ~= v and attributeSignals[k] then
+				attributeSignals[k]:Fire()
+			end
 		end
+		function player:GetAttributeChangedSignal(k)
+			attributeSignals[k] = attributeSignals[k] or Signal.new()
+			return attributeSignals[k]
+		end
+		function player:FindFirstChild()
+			return nil
+		end
+		player.CharacterRemoving = Signal.new()
 		function player:GetAttribute(k)
 			return attributes[k]
 		end
@@ -365,6 +467,7 @@ function Harness.newWorld(opts)
 			root.Name = "HumanoidRootPart"
 			root.Size = roblox.Vector3.new(2, 2, 1)
 			root.CFrame = roblox.CFrame.new(spawnAt or roblox.Vector3.new(0, 3, 10))
+			root.Position = root.CFrame.Position
 			root.Parent = character
 			local humanoid = Instance.new("Humanoid")
 			humanoid.Health = 100
@@ -397,6 +500,17 @@ function Harness.newWorld(opts)
 	function world.moveTo(player, worldPos)
 		local root = player.Character:FindFirstChild("HumanoidRootPart")
 		root.CFrame = roblox.CFrame.new(worldPos)
+		root.Position = worldPos
+	end
+
+	-- Lune keeps a part's Position separate from its CFrame and gives it no default, so
+	-- scripts that read part.Position need it filled in after the world is built.
+	function world.syncPositions(rootInstance)
+		for _, d in rootInstance:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.Position = d.CFrame.Position
+			end
+		end
 	end
 
 	-- Messages a player received on a remote, oldest first

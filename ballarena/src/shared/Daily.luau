@@ -1,9 +1,9 @@
 local Daily = {}
 
 Daily.Goals = table.freeze({
-	{field = "played", target = 1, coins = 50, text = "Finish a match"},
-	{field = "played", target = 3, coins = 100, text = "Finish three matches"},
-	{field = "won", target = 2, coins = 150, text = "Win two matches"},
+	{ field = "played", target = 1, coins = 50, text = "Finish a match" },
+	{ field = "played", target = 3, coins = 100, text = "Finish three matches" },
+	{ field = "won", target = 2, coins = 150, text = "Win two matches" },
 })
 
 function Daily.Day()

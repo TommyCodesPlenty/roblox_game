@@ -1,331 +1,649 @@
+--[[
+	EconomyUI: coins and everything you do with them.
+
+	  Coin counter   bottom right. Coins you earn fly into it and the number pops.
+	  Daily Goals    three goals a day, each with a progress bar and a coin reward.
+	  Ball Dispenser the capsule machine: press Dispense, the capsule shakes, and the
+	                 ball you won pops out with stars (and confetti for the rare ones).
+	                 Every prize is listed with its chance and how many you own, and
+	                 "Open my bag" takes you straight to the new ball in the Ball Bag.
+	  Shop           Robux passes (coming soon).
+
+	How the coins flow (numbers live in Shared/Economy and Shared/Daily):
+	  earn   +Economy.CoinsPerWin for every match win, plus the daily goal rewards
+	  spend  Economy.RollCost per dispenser turn (0 while testing, shown as FREE)
+	The server owns all of it: this file only shows the Coins / BallInventory /
+	DailyGoals attributes the server sets, and asks the server to dispense.
+]]
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local HttpService = game:GetService("HttpService")
-local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local ProximityPromptService = game:GetService("ProximityPromptService")
+
 local State = require(script.Parent.State)
-local Shared = ReplicatedStorage.BallArena
+local Kit = require(script.Parent.Kit)
+local BallCard = require(script.Parent.BallCard)
+local Shared = ReplicatedStorage:WaitForChild("BallArena")
 local Economy = require(Shared.Economy)
 local Daily = require(Shared.Daily)
+local Stats = require(Shared.BallStats)
+local Visuals = require(Shared.BallVisuals)
+
 local EconomyUI = {}
+local C = Kit.C
 
-local ink = Color3.fromRGB(18, 23, 42)
-local slate = Color3.fromRGB(36, 45, 72)
-local cyan = Color3.fromRGB(101, 236, 255)
-local violet = Color3.fromRGB(121, 82, 224)
-local white = Color3.fromRGB(243, 248, 255)
-local muted = Color3.fromRGB(177, 191, 222)
-
-local function make(class, parent, props)
-	local child = Instance.new(class)
-	for key, value in props do child[key] = value end
-	child.Parent = parent
-	return child
+local function formatCoins(value: number): string
+	local digits = tostring(math.floor(value))
+	return (digits:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", ""))
 end
 
-local function corner(parent, radius)
-	make("UICorner", parent, {CornerRadius = UDim.new(0, radius or 12)})
+local function decode(value)
+	local ok, t = pcall(HttpService.JSONDecode, HttpService, value or "{}")
+	return if ok and type(t) == "table" then t else {}
 end
 
-local function label(parent, value, pos, size, maxSize, color)
-	local item = make("TextLabel", parent, {
-		Text = value, Position = pos, Size = size, TextColor3 = color or white,
-		BackgroundTransparency = 1, Font = Enum.Font.GothamBold, TextScaled = true,
-		TextWrapped = true,
-	})
-	make("UITextSizeConstraint", item, {MaxTextSize = maxSize})
-	return item
-end
-
-local function button(parent, value, pos, size, color)
-	local item = make("TextButton", parent, {
-		Text = value, Position = pos, Size = size, BackgroundColor3 = color or slate,
-		TextColor3 = white, Font = Enum.Font.GothamBold, TextScaled = true,
-		BorderSizePixel = 0,
-	})
-	corner(item)
-	make("UITextSizeConstraint", item, {MaxTextSize = 17})
-	return item
-end
-
-local started=false
+local started = false
 function EconomyUI.Start()
- if started then return end;started=true
+	if started then
+		return
+	end
+	started = true
 	local player = Players.LocalPlayer
 	local pg = player:WaitForChild("PlayerGui")
 	local remote = Shared:WaitForChild("DispenseBall")
 	local balls = State.Config.Balls
-	local ids = {} for id in balls do table.insert(ids,id) end table.sort(ids, function(a, b)
-		local ra = Economy.Rarities[balls[a].rarity].order
-		local rb = Economy.Rarities[balls[b].rarity].order
-		if ra == rb then return a < b end
-		return ra < rb
-	end)
- local odds = Economy.GetOdds(balls)
- local Stats=require(Shared.BallStats)
- local Visuals=require(Shared.BallVisuals)
+	local odds, pool = Economy.GetOdds(balls)
+	local priceText = if Economy.RollCost == 0 then "FREE" else formatCoins(Economy.RollCost)
 
-	local gui = make("ScreenGui", pg, {Name = "BallEconomyUI", ResetOnSpawn = false, DisplayOrder = 55, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets})
+	local gui = Kit.make("ScreenGui", pg, {
+		Name = "BallEconomyUI",
+		ResetOnSpawn = false,
+		DisplayOrder = 55,
+		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	})
 
-	local wallet = make("Frame", gui, {
-		Name = "Wallet", AnchorPoint = Vector2.one, Position = UDim2.new(1, -16, 1, -16),
-		Size = UDim2.fromOffset(194, 62), BackgroundColor3 = ink, BorderSizePixel = 0,
+	---------------------------------------------------------------------
+	-- Dock: menu buttons and the coin counter
+	---------------------------------------------------------------------
+	local dock = Kit.make("Frame", gui, {
+		Name = "Dock",
+		AnchorPoint = Vector2.one,
+		Position = UDim2.new(1, -14, 1, -14),
+		Size = UDim2.fromOffset(214, 250),
+		BackgroundTransparency = 1,
 	})
-	corner(wallet, 16)
-	make("UIStroke", wallet, {Color = Color3.fromRGB(224, 175, 73), Transparency = .25, Thickness = 1.5})
-	local coin = make("Frame", wallet, {
-		Name = "CoinIcon", Position = UDim2.fromOffset(12, 11), Size = UDim2.fromOffset(40, 40),
-		BackgroundColor3 = Color3.fromRGB(255, 204, 68), BorderSizePixel = 0,
+	Kit.autoScale(dock)
+	local navigation = Kit.make(
+		"Frame",
+		dock,
+		{ Name = "Navigation", Size = UDim2.fromOffset(214, 164), BackgroundTransparency = 1 }
+	)
+	local goalsButton = Kit.button(navigation, {
+		Name = "Goals",
+		Text = "Daily Goals",
+		Size = UDim2.fromOffset(214, 48),
+		Color = C.Orange,
+		Sound = "Open",
 	})
-	corner(coin, 40)
-	make("UIGradient", coin, {Rotation = 45, Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 241, 160)),
-		ColorSequenceKeypoint.new(.45, Color3.fromRGB(255, 204, 68)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(206, 125, 24)),
-	})})
-	make("UIStroke", coin, {Color = Color3.fromRGB(255, 230, 129), Thickness = 2})
-	local inner = make("Frame", coin, {Position = UDim2.fromOffset(5, 5), Size = UDim2.fromOffset(30, 30), BackgroundTransparency = 1})
-	corner(inner, 30)
-	make("UIStroke", inner, {Color = Color3.fromRGB(160, 102, 24), Transparency = .35, Thickness = 1})
-	label(coin, "B", UDim2.fromOffset(0, 1), UDim2.fromScale(1, .92), 28, Color3.fromRGB(134, 79, 15))
-	local coinCaption = label(wallet, "COINS", UDim2.fromOffset(63, 8), UDim2.fromOffset(118, 16), 11, muted)
-	coinCaption.TextXAlignment = Enum.TextXAlignment.Left
-	local coinAmount = label(wallet, "…", UDim2.fromOffset(63, 25), UDim2.fromOffset(118, 28), 24, white)
-	coinAmount.Name = "Amount"
-	coinAmount.TextXAlignment = Enum.TextXAlignment.Left
-	local walletScale = make("UIScale", coin, {Scale = 1})
-	local gain = label(gui, "", UDim2.new(1, -210, 1, -105), UDim2.fromOffset(194, 24), 18, Color3.fromRGB(255, 220, 99))
-	gain.Name = "CoinChange"
+	local travelButton = Kit.button(navigation, {
+		Name = "Dispenser",
+		Text = "Ball Dispenser",
+		Position = UDim2.fromOffset(0, 56),
+		Size = UDim2.fromOffset(214, 48),
+		Color = C.Purple,
+		Sound = "Open",
+	})
+	local premiumButton = Kit.button(navigation, {
+		Name = "RobuxShop",
+		Text = "Shop",
+		Position = UDim2.fromOffset(0, 112),
+		Size = UDim2.fromOffset(214, 48),
+		Color = C.Action,
+		Sound = "Open",
+	})
+
+	local wallet = Kit.make("Frame", dock, {
+		Name = "Wallet",
+		Position = UDim2.fromOffset(0, 176),
+		Size = UDim2.fromOffset(214, 72),
+		BackgroundColor3 = C.Panel,
+		BorderSizePixel = 0,
+	})
+	Kit.corner(wallet, 24)
+	Kit.outline(wallet, 4)
+	Kit.shade(wallet)
+	local coin = Kit.coin(wallet, 52)
+	coin.Name = "CoinIcon"
+	coin.Position = UDim2.fromOffset(10, 10)
+	Kit.CoinTarget = coin
+	Kit.label(wallet, {
+		Name = "Caption",
+		Text = "COINS",
+		Position = UDim2.fromOffset(72, 6),
+		Size = UDim2.fromOffset(132, 18),
+		MaxText = 14,
+		Align = "Left",
+		Color = C.InkSoft,
+		Outline = 2,
+	})
+	local coinAmount = Kit.label(wallet, {
+		Name = "Amount",
+		Text = "...",
+		Position = UDim2.fromOffset(72, 22),
+		Size = UDim2.fromOffset(134, 42),
+		MaxText = 34,
+		Align = "Left",
+		Color = C.Highlight,
+		Wrap = false,
+	})
+	local gain = Kit.label(dock, {
+		Name = "CoinChange",
+		Position = UDim2.fromOffset(-120, 190),
+		Size = UDim2.fromOffset(120, 40),
+		MaxText = 30,
+		Align = "Right",
+		Color = C.Highlight,
+	})
 	gain.Visible = false
-	local navigation = make("Frame", gui, {
-		Name = "Navigation", AnchorPoint = Vector2.one, Position = UDim2.new(1, -16, 1, -88),
-		Size = UDim2.fromOffset(194, 140), BackgroundTransparency = 1,
+	local travelStatus = Kit.label(dock, {
+		Name = "TravelStatus",
+		Position = UDim2.fromOffset(-250, 56),
+		Size = UDim2.fromOffset(240, 48),
+		MaxText = 17,
+		Align = "Right",
 	})
-	local goalsButton = button(navigation, "Daily Goals", UDim2.fromOffset(0, 0), UDim2.fromOffset(194, 42), slate)
-	goalsButton.Name = "Goals"
-	local travelButton = button(navigation, "Go to dispenser", UDim2.fromOffset(0, 49), UDim2.fromOffset(194, 42), violet)
-	travelButton.Name = "Dispenser"
-	local premiumButton = button(navigation, "Robux shop", UDim2.fromOffset(0, 98), UDim2.fromOffset(194, 42), Color3.fromRGB(33, 104, 91))
-	premiumButton.Name = "RobuxShop"
-	local travelStatus = label(gui, "", UDim2.new(1, -286, 1, -270), UDim2.fromOffset(270, 38), 14, cyan)
 	travelStatus.Visible = false
 	local function layoutDock()
-		local touch = UserInputService.TouchEnabled
-		wallet.Position = UDim2.new(1, -12, 1, if touch then -135 else -16)
-		navigation.Position = if touch then UDim2.new(1, -12, .52, 0) else UDim2.new(1, -16, 1, -88)
-		gain.Position = wallet.Position + UDim2.fromOffset(-194, -92)
-		travelStatus.Position = navigation.Position + UDim2.fromOffset(-270, -184)
+		-- On touch screens the jump button lives bottom right, so the dock sits above it
+		dock.Position = if UserInputService.TouchEnabled
+			then UDim2.new(1, -12, 1, -128)
+			else UDim2.new(1, -14, 1, -14)
 	end
 	layoutDock()
 	UserInputService:GetPropertyChangedSignal("TouchEnabled"):Connect(layoutDock)
-	local function formatCoins(value)
-		local digits = tostring(math.floor(value))
-		return digits:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
-	end
-	local previousCoins
-	local changeVersion = 0
-	local shade = make("TextButton", gui, {
-		Name = "Backdrop", Text = "", Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.new(), BackgroundTransparency = .32, AutoButtonColor = false, Visible = false,
-	})
-	local panel = make("Frame", shade, {
-		Name = "Panel", AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .5),
-		Size = UDim2.fromScale(.92, .90), BackgroundColor3 = ink, Active = true,
-	})
-	corner(panel, 18)
-	make("UISizeConstraint", panel, {MaxSize = Vector2.new(650, 600)})
-	make("UIStroke", panel, {Color = violet, Thickness = 2})
-	local title = label(panel, "", UDim2.fromOffset(16, 10), UDim2.new(1, -72, 0, 31), 27, cyan)
-	title.TextXAlignment = Enum.TextXAlignment.Left
-	local close = button(panel, "×", UDim2.new(1, -50, 0, 10), UDim2.fromOffset(38, 36))
-	local balance = label(panel, "", UDim2.fromOffset(16, 43), UDim2.new(1, -32, 0, 23), 15, muted)
-	balance.TextXAlignment = Enum.TextXAlignment.Left
-	local list = make("ScrollingFrame", panel, {
-		Name = "BallList", Position = UDim2.fromOffset(12, 74), Size = UDim2.new(1, -24, 1, -158),
-		AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.fromOffset(0, 0),
-		ScrollBarThickness = 4, ScrollBarImageColor3 = cyan, BackgroundTransparency = 1, BorderSizePixel = 0,
-	})
-	make("UIListLayout", list, {Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder})
-	local feedback = label(panel, "", UDim2.new(0, 12, 1, -81), UDim2.new(1, -24, 0, 30), 16, cyan)
-	local pulse = make("UIScale", feedback, {Scale = 1})
-	local action = button(panel, "", UDim2.new(0, 12, 1, -46), UDim2.new(1, -24, 0, 36), violet)
 
-	local dailyList = make("ScrollingFrame", panel, {
-		Name = "DailyList", Position = list.Position, Size = list.Size,
-		AutomaticCanvasSize = Enum.AutomaticSize.Y, CanvasSize = UDim2.fromOffset(0, 0),
-		ScrollBarThickness = 4, ScrollBarImageColor3 = cyan, BackgroundTransparency = 1,
-		BorderSizePixel = 0, Visible = false,
+	---------------------------------------------------------------------
+	-- Window
+	---------------------------------------------------------------------
+	local window = Kit.window(gui, "Panel", "", Vector2.new(720, 560))
+	local shade, panel, title = window.shade, window.panel, window.title
+	local balance = Kit.label(panel, {
+		Name = "Balance",
+		Position = UDim2.fromOffset(18, 52),
+		Size = UDim2.new(1, -100, 0, 22),
+		MaxText = 17,
+		Align = "Left",
+		Color = C.InkSoft,
+		Outline = 2,
 	})
-	make("UIListLayout", dailyList, {Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder})
+	local function page(name: string)
+		return Kit.make("Frame", panel, {
+			Name = name,
+			Position = UDim2.fromOffset(14, 82),
+			Size = UDim2.fromOffset(692, 464),
+			BackgroundTransparency = 1,
+			Visible = false,
+		})
+	end
+
+	-- Dispenser page ---------------------------------------------------
+	local dispenserPage = page("DispenserContent")
+	local stage = Kit.make("Frame", dispenserPage, {
+		Name = "Stage",
+		Size = UDim2.fromOffset(692, 204),
+		BackgroundColor3 = C.PanelDark,
+		BorderSizePixel = 0,
+	})
+	Kit.corner(stage, 20)
+	Kit.outline(stage, 3)
+	local disc = Kit.make("Frame", stage, {
+		Name = "RarityDisc",
+		Position = UDim2.fromOffset(22, 22),
+		Size = UDim2.fromOffset(160, 160),
+		BackgroundColor3 = C.White,
+		BackgroundTransparency = 0.3,
+		BorderSizePixel = 0,
+	})
+	Kit.corner(disc, 100)
+	Kit.outline(disc, 3)
+	local reveal = Kit.make("ViewportFrame", stage, {
+		Name = "Reveal",
+		Position = UDim2.fromOffset(6, 6),
+		Size = UDim2.fromOffset(192, 192),
+		BackgroundTransparency = 1,
+		Ambient = Color3.fromRGB(215, 215, 225),
+		LightDirection = Vector3.new(-1, -1, -1),
+		ZIndex = 2,
+		Visible = false,
+	})
+	local capsule = Kit.make("Frame", stage, {
+		Name = "Capsule",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(102, 102),
+		Size = UDim2.fromOffset(118, 118),
+		BackgroundColor3 = C.White,
+		BorderSizePixel = 0,
+		ZIndex = 3,
+	})
+	Kit.corner(capsule, 100)
+	Kit.outline(capsule, 4)
+	local capsuleColor = Kit.make("UIGradient", capsule, { Rotation = 90 })
+	local function paintCapsule(color: Color3)
+		capsuleColor.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, color),
+			ColorSequenceKeypoint.new(0.5, color),
+			ColorSequenceKeypoint.new(0.501, Color3.new(1, 1, 1)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(220, 228, 244)),
+		})
+	end
+	paintCapsule(C.Red)
+	Kit.label(capsule, { Name = "Mark", Text = "?", MaxText = 64, Size = UDim2.fromScale(1, 1), ZIndex = 4 })
+	local headline = Kit.label(stage, {
+		Name = "Headline",
+		Position = UDim2.fromOffset(210, 12),
+		Size = UDim2.fromOffset(468, 36),
+		MaxText = 28,
+		Align = "Left",
+	})
+	local badge = Kit.badge(stage, "", C.White, UDim2.fromOffset(120, 26))
+	badge.Position = UDim2.fromOffset(210, 52)
+	local chanceText = Kit.label(stage, {
+		Name = "Chance",
+		Position = UDim2.fromOffset(338, 52),
+		Size = UDim2.fromOffset(340, 26),
+		MaxText = 16,
+		Align = "Left",
+		Color = C.InkSoft,
+		Outline = 2,
+	})
+	local sub = Kit.label(stage, {
+		Name = "Sub",
+		Position = UDim2.fromOffset(210, 84),
+		Size = UDim2.fromOffset(468, 46),
+		MaxText = 16,
+		Align = "Left",
+		Outline = 2,
+	})
+	local action = Kit.button(stage, {
+		Name = "Dispense",
+		Text = "",
+		Position = UDim2.fromOffset(210, 138),
+		Size = UDim2.fromOffset(262, 56),
+		Color = C.Action,
+		MaxText = 24,
+		Sound = false,
+	})
+	local bagButton = Kit.button(stage, {
+		Name = "OpenBag",
+		Text = "Open my bag",
+		Position = UDim2.fromOffset(484, 138),
+		Size = UDim2.fromOffset(194, 56),
+		Color = C.Orange,
+		MaxText = 20,
+		Sound = "Open",
+	})
+	Kit.label(dispenserPage, {
+		Name = "PrizesTitle",
+		Text = "PRIZES AND YOUR CHANCES  ·  tap one to see what it does",
+		Position = UDim2.fromOffset(4, 210),
+		Size = UDim2.fromOffset(684, 22),
+		MaxText = 16,
+		Align = "Left",
+		Color = C.Highlight,
+		Outline = 2,
+	})
+	local list = Kit.make("ScrollingFrame", dispenserPage, {
+		Name = "BallList",
+		Position = UDim2.fromOffset(0, 236),
+		Size = UDim2.fromOffset(692, 228),
+		BackgroundColor3 = C.PanelDeep,
+		BorderSizePixel = 0,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(),
+		ScrollBarThickness = 6,
+		ScrollBarImageColor3 = C.Highlight,
+	})
+	Kit.corner(list, 18)
+	Kit.outline(list, 3)
+	Kit.make("UIPadding", list, {
+		PaddingTop = UDim.new(0, 10),
+		PaddingLeft = UDim.new(0, 10),
+		PaddingRight = UDim.new(0, 10),
+		PaddingBottom = UDim.new(0, 10),
+	})
+	Kit.make("UIGridLayout", list, {
+		CellPadding = UDim2.fromOffset(9, 9),
+		CellSize = UDim2.fromOffset(126, 146),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+	})
+
+	local shown = nil -- { def, won } : what the stage shows
+	local tiles = {}
+	local render
+	for i, id in BallCard.sortedIds(pool) do
+		local tile = BallCard.tile(list, balls[id], i)
+		tiles[id] = tile
+		tile.button.Activated:Connect(function()
+			shown = { def = balls[id], won = false }
+			Visuals.Preview(reveal, balls[id])
+			Kit.pop(reveal, 0.6, 0.25)
+			render()
+		end)
+	end
+
+	-- Daily goals page --------------------------------------------------
+	local goalsPage = page("DailyList")
 	local dailyRows = {}
 	for i, goal in Daily.Goals do
-		local row = make("Frame", dailyList, {
-			LayoutOrder = i, Size = UDim2.new(1, -8, 0, 64), BackgroundColor3 = slate,
+		local row = Kit.make("Frame", goalsPage, {
+			Name = "Goal" .. i,
+			Position = UDim2.fromOffset(0, (i - 1) * 92),
+			Size = UDim2.fromOffset(692, 82),
+			BackgroundColor3 = C.PanelDark,
+			BorderSizePixel = 0,
 		})
-		corner(row)
-		local heading = label(row, goal.text, UDim2.fromOffset(12, 4), UDim2.new(1, -24, 0, 25), 18)
-		heading.TextXAlignment = Enum.TextXAlignment.Left
-		local progress = label(row, "", UDim2.fromOffset(12, 30), UDim2.new(1, -24, 0, 22), 14, cyan)
-		progress.TextXAlignment = Enum.TextXAlignment.Left
-		local track = make("Frame", row, {
-			Position = UDim2.new(0, 12, 1, -8), Size = UDim2.new(1, -24, 0, 4),
-			BackgroundColor3 = ink, BorderSizePixel = 0,
+		Kit.corner(row, 18)
+		Kit.outline(row, 3)
+		local check = Kit.make("Frame", row, {
+			Name = "Check",
+			Position = UDim2.fromOffset(14, 15),
+			Size = UDim2.fromOffset(52, 52),
+			BackgroundColor3 = C.White,
+			BorderSizePixel = 0,
 		})
-		corner(track, 2)
-		local fill = make("Frame", track, {Size = UDim2.fromScale(0, 1), BackgroundColor3 = cyan, BorderSizePixel = 0})
-		corner(fill, 2)
-		dailyRows[i] = {label = progress, fill = fill}
+		Kit.corner(check, 30)
+		Kit.outline(check, 3)
+		local tick = Kit.label(check, { Name = "Tick", Text = "", MaxText = 34 })
+		Kit.label(row, {
+			Name = "Heading",
+			Text = goal.text,
+			Position = UDim2.fromOffset(80, 8),
+			Size = UDim2.fromOffset(430, 30),
+			MaxText = 22,
+			Align = "Left",
+		})
+		local track = Kit.make("Frame", row, {
+			Name = "Track",
+			Position = UDim2.fromOffset(80, 44),
+			Size = UDim2.fromOffset(430, 26),
+			BackgroundColor3 = C.PanelDeep,
+			BorderSizePixel = 0,
+		})
+		Kit.corner(track, 13)
+		Kit.outline(track, 2.5)
+		local fill = Kit.make(
+			"Frame",
+			track,
+			{ Name = "Fill", Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.Action, BorderSizePixel = 0 }
+		)
+		Kit.corner(fill, 13)
+		local progress = Kit.label(track, { Name = "Progress", MaxText = 16, Outline = 2, ZIndex = 2 })
+		local reward = Kit.make("Frame", row, {
+			Name = "Reward",
+			Position = UDim2.fromOffset(526, 17),
+			Size = UDim2.fromOffset(152, 48),
+			BackgroundColor3 = C.Panel,
+			BorderSizePixel = 0,
+		})
+		Kit.corner(reward, 24)
+		Kit.outline(reward, 3)
+		local icon = Kit.coin(reward, 34)
+		icon.Position = UDim2.fromOffset(8, 7)
+		local rewardText = Kit.label(reward, {
+			Name = "Amount",
+			Text = "+" .. goal.coins,
+			Position = UDim2.fromOffset(46, 4),
+			Size = UDim2.fromOffset(98, 40),
+			MaxText = 24,
+			Color = C.Highlight,
+		})
+		dailyRows[i] = {
+			row = row,
+			check = check,
+			tick = tick,
+			fill = fill,
+			progress = progress,
+			reward = reward,
+			rewardText = rewardText,
+			done = nil,
+		}
 	end
-	local guide = make("Frame", dailyList, {
-		LayoutOrder = #Daily.Goals + 1, Size = UDim2.new(1, -8, 0, 106), BackgroundColor3 = slate,
+	local guide = Kit.make("Frame", goalsPage, {
+		Name = "Guide",
+		Position = UDim2.fromOffset(0, #Daily.Goals * 92 + 4),
+		Size = UDim2.fromOffset(692, 118),
+		BackgroundColor3 = C.PanelDeep,
+		BorderSizePixel = 0,
 	})
-	corner(guide)
-	local guideTitle = label(guide, "How to play", UDim2.fromOffset(12, 6), UDim2.new(1, -24, 0, 24), 18)
-	guideTitle.TextXAlignment = Enum.TextXAlignment.Left
-	local guideBody = label(guide, "Stand on a green arena pad. A bot joins after 6 seconds if you’re alone. Pick a ball, aim and confirm. Win two rounds to take the match.", UDim2.fromOffset(12, 32), UDim2.new(1, -24, 0, 66), 16, muted)
-	guideBody.TextXAlignment = Enum.TextXAlignment.Left
+	Kit.corner(guide, 18)
+	Kit.outline(guide, 3)
+	Kit.label(guide, {
+		Text = "HOW TO PLAY",
+		Position = UDim2.fromOffset(16, 8),
+		Size = UDim2.fromOffset(660, 24),
+		MaxText = 19,
+		Align = "Left",
+		Color = C.Highlight,
+	})
+	Kit.label(guide, {
+		Text = "Stand on a green arena pad. A practice bot joins after 6 seconds if you are alone. Pick a ball, aim and confirm. Win two rounds to take the match.",
+		Position = UDim2.fromOffset(16, 36),
+		Size = UDim2.fromOffset(660, 72),
+		MaxText = 17,
+		Align = "Left",
+		Outline = 2,
+	})
 
-
-	local premium = make("Frame", panel, {
-		Name = "RobuxContent", Position = list.Position, Size = list.Size,
-		BackgroundTransparency = 1, Visible = false,
+	-- Shop page -----------------------------------------------------------
+	local premium = page("RobuxContent")
+	local passTab = Kit.button(
+		premium,
+		{ Name = "PassesTab", Text = "Game passes", Size = UDim2.fromOffset(340, 48), Color = C.Orange }
+	)
+	local extrasTab = Kit.button(premium, {
+		Name = "ExtrasTab",
+		Text = "Extras",
+		Position = UDim2.fromOffset(352, 0),
+		Size = UDim2.fromOffset(340, 48),
 	})
-	local passTab = button(premium, "Game passes", UDim2.fromScale(0, 0), UDim2.new(.49, 0, 0, 40), violet)
-	passTab.Name = "PassesTab"
-	local extrasTab = button(premium, "Extras", UDim2.fromScale(.51, 0), UDim2.new(.49, 0, 0, 40), slate)
-	extrasTab.Name = "ExtrasTab"
-	local emblem = make("Frame", premium, {
-		AnchorPoint = Vector2.new(.5, .5), Position = UDim2.fromScale(.5, .38),
-		Size = UDim2.fromOffset(58, 58), Rotation = 25,
-		BackgroundColor3 = Color3.fromRGB(120, 245, 188), BorderSizePixel = 0,
+	local gem = Kit.make("Frame", premium, {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(346, 190),
+		Size = UDim2.fromOffset(84, 84),
+		Rotation = 45,
+		BackgroundColor3 = C.Action,
+		BorderSizePixel = 0,
 	})
-	corner(emblem, 12)
-	local hole = make("Frame", emblem, {
-		Position = UDim2.fromScale(.32, .32), Size = UDim2.fromScale(.36, .36),
-		BackgroundColor3 = ink, BorderSizePixel = 0,
+	Kit.corner(gem, 18)
+	Kit.outline(gem, 4)
+	local coming = Kit.label(
+		premium,
+		{ Text = "", Position = UDim2.fromOffset(20, 270), Size = UDim2.fromOffset(652, 44), MaxText = 30 }
+	)
+	local explanation = Kit.label(premium, {
+		Text = "",
+		Position = UDim2.fromOffset(20, 318),
+		Size = UDim2.fromOffset(652, 30),
+		MaxText = 18,
+		Color = C.InkSoft,
+		Outline = 2,
 	})
-	corner(hole, 4)
-	local coming = label(premium, "Game passes are coming soon", UDim2.fromScale(.04, .58), UDim2.fromScale(.92, .17), 22)
-	local explanation = label(premium, "Future passes will appear here when available.", UDim2.fromScale(.05, .77), UDim2.fromScale(.9, .17), 15, muted)
-	local function premiumTab(extras)
-		passTab.BackgroundColor3 = if extras then slate else violet
-		extrasTab.BackgroundColor3 = if extras then violet else slate
+	local function premiumTab(extras: boolean)
+		passTab.BackgroundColor3 = if extras then C.PanelDark else C.Orange
+		extrasTab.BackgroundColor3 = if extras then C.Orange else C.PanelDark
 		coming.Text = if extras then "Extras are coming soon" else "Game passes are coming soon"
-		explanation.Text = if extras then "Future extras will appear here when available." else "Future passes will appear here when available."
+		explanation.Text = if extras
+			then "Future extras will appear here when available."
+			else "Future passes will appear here when available."
 	end
-	passTab.Activated:Connect(function() premiumTab(false) end)
-	extrasTab.Activated:Connect(function() premiumTab(true) end)
+	premiumTab(false)
+	passTab.Activated:Connect(function()
+		premiumTab(false)
+	end)
+	extrasTab.Activated:Connect(function()
+		premiumTab(true)
+	end)
 
-	local cards = {}
-	for i, id in ids do
-		local def = balls[id]
-		local card = make("Frame", list, {
-			Name = id, LayoutOrder = i, Size = UDim2.new(1, -7, 0, 92), BackgroundColor3 = slate,
-		})
-		corner(card)
-		local view = make("ViewportFrame", card, {
-			Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(60, 60),
-			BackgroundTransparency = 1, Ambient = Color3.fromRGB(150, 150, 175),
-			LightDirection = Vector3.new(-1, -1, -1),
-		})
-		local camera = make("Camera", view, {CFrame = CFrame.lookAt(Vector3.new(2, 1, 3.3), Vector3.zero)})
-		view.CurrentCamera = camera
-		make("Part", view, {
-			Shape = Enum.PartType.Ball, Size = Vector3.one * 2, Anchored = true,
-			Color = Color3.fromRGB(table.unpack(def.visual.color)),
-			Material = Enum.Material[def.visual.material],
-		})
-		local name = label(card, def.displayName .. " · " .. def.rarity, UDim2.fromOffset(67, 4), UDim2.new(1, -150, 0, 30), 17, Economy.Rarities[def.rarity].color)
-		name.TextXAlignment = Enum.TextXAlignment.Left
-		Visuals.Preview(view,def)
-		local details = Stats.Summary(def)
-		local stats = label(card, details, UDim2.fromOffset(67, 36), UDim2.new(1, -150, 0, 49), 13, muted)
-		stats.TextXAlignment = Enum.TextXAlignment.Left
-		local count = label(card, "", UDim2.new(1, -76, 0, 4), UDim2.fromOffset(68, 60), 16, cyan)
-		cards[id] = {frame = card, count = count}
-	end
-
-	local mode
+	---------------------------------------------------------------------
+	-- Render
+	---------------------------------------------------------------------
+	local mode: string? = nil
 	local busy = false
-	local message
-	local function render()
+	local message: string? = nil
+	local previousCoins: number? = nil
+	local changeVersion = 0
+
+	render = function()
 		local coins = player:GetAttribute("Coins")
 		local ready = coins ~= nil
-		coinAmount.Text = if ready then formatCoins(coins) else "…"
+		coinAmount.Text = if ready then formatCoins(coins) else "..."
 		if ready and previousCoins ~= nil and coins ~= previousCoins then
 			changeVersion += 1
 			local version = changeVersion
 			local difference = coins - previousCoins
-			gain.Text = (if difference > 0 then "+" else "−") .. formatCoins(math.abs(difference))
+			gain.Text = (if difference > 0 then "+" else "-") .. formatCoins(math.abs(difference))
+			gain.TextColor3 = if difference > 0 then C.Highlight else C.Danger
 			gain.Visible = true
-			walletScale.Scale = 1.12
-			TweenService:Create(walletScale, TweenInfo.new(.3, Enum.EasingStyle.Back), {Scale = 1}):Play()
-			task.delay(2, function() if changeVersion == version then gain.Visible = false end end)
+			Kit.pop(gain, 0.4, 0.35)
+			if difference > 0 then
+				Kit.flyCoins(math.clamp(math.ceil(difference / 20), 3, 12))
+				Kit.sound("Reward", 1.5)
+			else
+				Kit.shake(wallet, 4)
+			end
+			Kit.pop(coinAmount, 1.35, 0.4)
+			task.delay(2.2, function()
+				if changeVersion == version then
+					gain.Visible = false
+				end
+			end)
 		end
 		previousCoins = coins
-		local shop = pg:FindFirstChild("BallStoreUI")
-		local inventory=pg:FindFirstChild("BallInventoryUI")
 
-		navigation.Visible = not State.InMatch() and not player:GetAttribute("LoadoutLocked") and not shade.Visible and not (shop and shop.Enabled) and not (inventory and inventory:GetAttribute("Open"))
-		wallet.Visible = not shade.Visible and not (shop and shop.Enabled) and not (inventory and inventory:GetAttribute("Open"))
-		local goals = mode == "goals"
-		local isPremium = mode == "robux"
-		title.Text = if isPremium then "Robux Shop" elseif goals then "Daily Goals" elseif mode == "dispenser" then "Ball Dispenser" else "Ball Inventory"
-		dailyList.Visible = goals
-		list.Visible = not goals and not isPremium
+		local shop = pg:FindFirstChild("BallStoreUI")
+		local inventory = pg:FindFirstChild("BallInventoryUI")
+		local covered = shade.Visible
+			or (shop and shop.Enabled)
+			or (inventory and inventory:GetAttribute("Open"))
+		navigation.Visible = not State.InMatch() and not player:GetAttribute("LoadoutLocked") and not covered
+		wallet.Visible = not covered or mode == "dispenser"
+
+		local goals, isPremium, dispenser = mode == "goals", mode == "robux", mode == "dispenser"
+		title.Text = if isPremium then "Shop" elseif goals then "Daily Goals" else "Ball Dispenser"
+		goalsPage.Visible = goals
+		dispenserPage.Visible = dispenser
 		premium.Visible = isPremium
-		local okDaily, daily = pcall(HttpService.JSONDecode, HttpService, player:GetAttribute("DailyGoals") or "{}")
-		if not okDaily or daily.day ~= Daily.Day() then daily = {} end
+
+		-- Daily goals
+		local daily = decode(player:GetAttribute("DailyGoals"))
+		if daily.day ~= Daily.Day() then
+			daily = {}
+		end
 		local completed = 0
 		for i, goal in Daily.Goals do
+			local row = dailyRows[i]
 			local progress = math.min(goal.target, daily[goal.field] or 0)
 			local done = progress == goal.target
-			if done then completed += 1 end
-			dailyRows[i].label.Text = if done then `Complete · +{goal.coins} coins earned`
-				else `{progress}/{goal.target} · +{goal.coins} coins`
-			dailyRows[i].fill.Size = UDim2.fromScale(progress / goal.target, 1)
+			if done then
+				completed += 1
+			end
+			row.progress.Text = if done then "DONE!" else `{progress} / {goal.target}`
+			row.fill.Size = UDim2.fromScale(progress / goal.target, 1)
+			row.check.BackgroundColor3 = if done then C.Action else C.White
+			row.tick.Text = if done then "✓" else ""
+			row.reward.BackgroundColor3 = if done then C.Action else C.Panel
+			row.rewardText.Text = if done then "PAID" else "+" .. goal.coins
+			if done and row.done == false and goals then
+				Kit.pop(row.row, 0.9, 0.35)
+				Kit.starBurst(row.check, 8)
+			end
+			row.done = done
 		end
-		goalsButton.Text = `Daily Goals · {completed}/{#Daily.Goals}`
-		balance.Text = if ready then `{coins} coins · +{Economy.CoinsPerWin} per match win` else "Loading player data…"
-		if player:GetAttribute("SaveMode") == "Temporary" then balance.Text ..= " · Temporary" end
-		local ok, counts = pcall(HttpService.JSONDecode, HttpService, player:GetAttribute("BallInventory") or "{}")
-		if not ok then counts = {} end
-		local dispenser = mode == "dispenser"
-		local owned = 0
-		for id, card in cards do
+		Kit.setText(goalsButton, `Daily Goals {completed}/{#Daily.Goals}`)
+
+		-- Balance line
+		balance.Text = if isPremium
+			then "Passes and extras"
+			elseif goals then "New goals every day at 00:00 UTC. Rewards are paid automatically."
+			elseif
+				ready
+			then `You have {formatCoins(coins)} coins  ·  +{Economy.CoinsPerWin} for every match you win`
+			else "Loading your coins..."
+		if player:GetAttribute("SaveMode") == "Temporary" and not isPremium then
+			balance.Text ..= "  ·  not saving this session"
+		end
+
+		-- Dispenser
+		local counts = decode(player:GetAttribute("BallInventory"))
+		for id, tile in tiles do
 			local count = counts[id] or 0
-			if count > 0 then owned += 1 end
-			card.frame.Visible=not dispenser or not balls[id].freeClaim
-   card.count.Text = if dispenser and odds[id] then string.format("%.2f%%", odds[id] * 100)
-				elseif count > 0 then `×{count}` elseif balls[id].freeClaim then "Claim free" else "Locked"
-		end
-		if isPremium then
-			balance.Text = "Passes and extras"
+			tile.corner.Text = string.format("%.1f%%", odds[id] * 100)
+			tile.tag.Text = if count > 0 then `OWNED x{count}` else string.upper(balls[id].rarity)
+			tile.tag.TextColor3 = if count > 0 then C.Action else tile.rarity
+			tile.select(shown ~= nil and shown.def.id == id)
 		end
 		local remaining = math.max(0, Economy.RollCost - (coins or 0))
-		feedback.Text = message or (if isPremium then "Coming soon" elseif dispenser and ready and remaining > 0 then `{remaining} more coins needed`
-				elseif dispenser then "Every play awards one ball."
-			elseif goals then "Resets at 00:00 UTC. Rewards are automatic."
-			else `{owned}/{#ids} collected · Unlock balls at the dispenser or Ball Store.`)
-		local enabled = not busy and (not dispenser or (ready and remaining == 0))
-		action.Text = if not dispenser then "Close"
-			elseif busy then "Dispensing…" else (if Economy.RollCost==0 then "Dispense · Free" else `Dispense · {Economy.RollCost} coins`)
-		action.BackgroundColor3 = if enabled then violet else slate
-		action.Active = enabled
-		action.Selectable = enabled
+		local def = shown and shown.def
+		capsule.Visible = busy or def == nil
+		reveal.Visible = not busy and def ~= nil
+		badge.Visible = not busy and def ~= nil
+		chanceText.Visible = badge.Visible
+		if busy then
+			headline.Text = "Opening a capsule..."
+			sub.Text = "What will it be?"
+			disc.BackgroundColor3 = C.White
+		elseif def then
+			local count = counts[def.id] or 0
+			local rarity = BallCard.rarityColor(def)
+			disc.BackgroundColor3 = rarity
+			badge.BackgroundColor3 = rarity
+			badge.Text.Text = string.upper(def.rarity)
+			chanceText.Text = string.format("%.2f%% chance", odds[def.id] * 100)
+			if shown.won then
+				headline.Text = `You got {def.displayName}!`
+				sub.Text = (if count <= 1 then "NEW! It is in your bag now. " else `You now own x{count}. `)
+					.. def.description
+			else
+				headline.Text = def.displayName
+				sub.Text = Stats.Summary(def)
+			end
+		else
+			headline.Text = "Win a random ball!"
+			sub.Text =
+				"Every turn gives you one ball, and it goes straight into your bag. Rarer balls are harder to get."
+			disc.BackgroundColor3 = C.White
+		end
+		if message then
+			sub.Text = message
+		elseif dispenser and ready and remaining > 0 and not busy then
+			sub.Text =
+				`You need {formatCoins(remaining)} more coins. Win matches and finish daily goals to earn them.`
+		end
+		local enabled = not busy and ready and remaining == 0
+		Kit.setText(
+			action,
+			if busy
+				then "Dispensing..."
+				elseif Economy.RollCost == 0 then "Dispense  ·  FREE"
+				else `Dispense  ·  {priceText} coins`
+		)
+		Kit.setEnabled(action, enabled, C.Action)
 	end
 
-	local function setMode(nextMode)
+	local function setMode(nextMode: string?)
 		mode = nextMode
 		message = nil
 		if nextMode then
 			local store = pg:FindFirstChild("BallStoreUI")
-			if store then store.Enabled = false end
+			if store then
+				store.Enabled = false
+			end
 		end
-		shade.Visible = mode ~= nil
+		window.open(mode ~= nil)
 		list.CanvasPosition = Vector2.zero
-		dailyList.CanvasPosition = Vector2.zero
 		render()
 	end
 
@@ -335,72 +653,152 @@ function EconomyUI.Start()
 	end)
 	local travelling = false
 	travelButton.Activated:Connect(function()
-		if travelling then return end
+		if travelling then
+			return
+		end
 		travelling = true
-		travelButton.Text = "Travelling…"
+		Kit.setText(travelButton, "Travelling...")
 		local ok, success, response = pcall(function()
 			return Shared:WaitForChild("TravelToDispenser"):InvokeServer()
 		end)
 		travelling = false
-		travelButton.Text = "Go to dispenser"
+		Kit.setText(travelButton, "Ball Dispenser")
 		if ok and success and not State.InMatch() then
 			setMode("dispenser")
 		else
-			travelStatus.Text = if ok then response or "Try again shortly." else "Travel is unavailable. Try again."
+			travelStatus.Text = if ok
+				then response or "Try again shortly."
+				else "Travel is unavailable. Try again."
 			travelStatus.Visible = true
-			task.delay(3, function() travelStatus.Visible = false end)
+			Kit.shake(travelButton)
+			task.delay(3, function()
+				travelStatus.Visible = false
+			end)
 		end
 	end)
-	shade.Activated:Connect(function() setMode(nil) end)
+	shade.Activated:Connect(function()
+		setMode(nil)
+	end)
 	UserInputService.InputBegan:Connect(function(input, processed)
-		if not processed and input.KeyCode == Enum.KeyCode.Escape and shade.Visible then setMode(nil) end
+		if not processed and input.KeyCode == Enum.KeyCode.Escape and shade.Visible then
+			setMode(nil)
+		end
 	end)
 	shade:GetPropertyChangedSignal("Visible"):Connect(function()
-		if not shade.Visible then mode = nil end
-		render()
-	end)
-	player.CharacterRemoving:Connect(function() setMode(nil) end)
-	player:GetAttributeChangedSignal("LoadoutLocked"):Connect(render)
-	goalsButton.Activated:Connect(function() setMode("goals") end)
-	close.Activated:Connect(function() setMode(nil) end)
-	action.Activated:Connect(function()
-		if mode == "inventory" or mode == "goals" or mode == "robux" then setMode(nil) return end
-		if mode ~= "dispenser" or busy or (player:GetAttribute("Coins") or 0) < Economy.RollCost then return end
-		busy = true
-		message = "Opening capsule…"
-		render()
-		local ok, id, response = pcall(remote.InvokeServer, remote)
-		busy = false
-		if mode == "dispenser" then
-			message = if ok and balls[id] then `+1 {balls[id].displayName} · {balls[id].rarity}!`
-				elseif ok then response or "Please try again." else "The dispenser is unavailable. Try again."
-			pulse.Scale = 0.84
-			TweenService:Create(pulse, TweenInfo.new(.3, Enum.EasingStyle.Back), {Scale = 1}):Play()
+		if not shade.Visible then
+			mode = nil
 		end
 		render()
+	end)
+	player.CharacterRemoving:Connect(function()
+		setMode(nil)
+	end)
+	player:GetAttributeChangedSignal("LoadoutLocked"):Connect(render)
+	goalsButton.Activated:Connect(function()
+		setMode("goals")
+	end)
+	window.close.Activated:Connect(function()
+		setMode(nil)
+	end)
+	bagButton.Activated:Connect(function()
+		local wonId = shown and shown.won and shown.def.id or nil
+		-- Loaded here, not at the top: InventoryController is started after this file
+		require(script.Parent.InventoryController).Open(wonId)
+	end)
+
+	action.Activated:Connect(function()
+		if mode ~= "dispenser" or busy then
+			return
+		end
+		if (player:GetAttribute("Coins") or 0) < Economy.RollCost then
+			Kit.shake(action)
+			return
+		end
+		busy = true
+		message = nil
+		render()
+		local startedAt = os.clock()
+		-- The capsule rattles and changes colour while the server decides
+		task.spawn(function()
+			local colors = { C.Red, C.Blue, C.Purple, C.Yellow, C.Pink, C.Green }
+			local step = 0
+			while busy do
+				step += 1
+				paintCapsule(colors[step % #colors + 1])
+				capsule.Rotation = if step % 2 == 0 then 12 else -12
+				Kit.sound("Tick", 1 + step * 0.06)
+				task.wait(0.11)
+			end
+			capsule.Rotation = 0
+			paintCapsule(C.Red)
+		end)
+		local ok, id, response = pcall(remote.InvokeServer, remote)
+		local left = 0.9 - (os.clock() - startedAt)
+		if left > 0 then
+			task.wait(left)
+		end
+		busy = false
+		local def = ok and balls[id]
+		if def and mode == "dispenser" then
+			shown = { def = def, won = true }
+			Visuals.Preview(reveal, def)
+			render()
+			-- The reveal: the ball pops out, with more fuss the rarer it is
+			local order = Economy.Rarities[def.rarity].order
+			Kit.pop(reveal, 0.2, 0.45)
+			Kit.pop(headline, 0.6, 0.35)
+			Kit.starBurst(reveal, 8 + order * 3, BallCard.rarityColor(def))
+			Kit.sound("Reward", 1 + (order - 1) * 0.08)
+			if order >= 3 then
+				Kit.confetti(40 + order * 20, true)
+			end
+			if order >= 4 then
+				Kit.shake(panel, 3)
+				Kit.sound("Win")
+			end
+		else
+			if not def then
+				message = if ok
+					then response or "Please try again."
+					else "The dispenser is unavailable. Try again."
+				Kit.shake(stage, 3)
+			end
+			render()
+		end
 	end)
 	ProximityPromptService.PromptTriggered:Connect(function(prompt, who)
 		if who == player and prompt.Name == "OpenBallDispenser" and not State.InMatch() then
 			setMode("dispenser")
 		end
 	end)
-	for _, attribute in {"Coins", "BallInventory", "SaveMode", "DailyGoals"} do
+	for _, attribute in { "Coins", "BallInventory", "SaveMode", "DailyGoals" } do
 		player:GetAttributeChangedSignal(attribute):Connect(render)
 	end
 	State.OnChanged(function(match)
-		if match and shade.Visible then setMode(nil) else render() end
+		if match and shade.Visible then
+			setMode(nil)
+		else
+			render()
+		end
 	end)
 	local function watchStore(store)
-		if store.Name == "BallStoreUI" then store:GetPropertyChangedSignal("Enabled"):Connect(render)
-  elseif store.Name=="BallInventoryUI" then store:GetAttributeChangedSignal("Open"):Connect(render) end
+		if store.Name == "BallStoreUI" then
+			store:GetPropertyChangedSignal("Enabled"):Connect(render)
+		elseif store.Name == "BallInventoryUI" then
+			store:GetAttributeChangedSignal("Open"):Connect(render)
+		end
 	end
 	pg.ChildAdded:Connect(watchStore)
-	for _,store in pg:GetChildren() do watchStore(store) end
+	for _, store in pg:GetChildren() do
+		watchStore(store)
+	end
 	task.spawn(function()
 		while gui.Parent do
 			local day = Daily.Day()
 			task.wait(math.max(1, (day + 1) * 86400 - os.time()))
-			if gui.Parent then render() end
+			if gui.Parent then
+				render()
+			end
 		end
 	end)
 	render()

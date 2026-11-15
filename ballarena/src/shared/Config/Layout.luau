@@ -33,8 +33,8 @@ Layout.ViewingPositions = table.freeze({
 })
 -- Where participants are placed after a match: in the lobby, clear of the pads
 Layout.ExitPositions = table.freeze({
-	Vector3.new(-18, floorY, 42),
-	Vector3.new(18, floorY, 42),
+	Vector3.new(-18, floorY, 46),
+	Vector3.new(18, floorY, 46),
 })
 Layout.SignPosition = Vector3.new(0, Combat.FieldHeight / 2 + 6, -1)
 

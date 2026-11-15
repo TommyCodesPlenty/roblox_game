@@ -52,14 +52,17 @@ function Match.new(arenaId: number, playerA, playerB, deps)
 	self.roundsPlayed = 0
 	self.score = { 0, 0 }
 	self.offers = { {}, {} }
- self.loadouts={}
- for side=1,2 do
-  local slots=deps.getLoadout(self.players[side])
-  assert(type(slots)=="table" and #slots==3,"A complete loadout is required at match lock")
-  local seen={}
-  for _,id in slots do assert(type(id)=="string" and deps.config.Balls[id] and not seen[id],"Invalid match loadout");seen[id]=true end
-  self.loadouts[side]=table.freeze(table.clone(slots))
- end
+	self.loadouts = {}
+	for side = 1, 2 do
+		local slots = deps.getLoadout(self.players[side])
+		assert(type(slots) == "table" and #slots == 3, "A complete loadout is required at match lock")
+		local seen = {}
+		for _, id in slots do
+			assert(type(id) == "string" and deps.config.Balls[id] and not seen[id], "Invalid match loadout")
+			seen[id] = true
+		end
+		self.loadouts[side] = table.freeze(table.clone(slots))
+	end
 	self.selections = { nil, nil }
 	self.aims = { nil, nil }
 	self.aimConfirmed = { false, false }
@@ -177,8 +180,8 @@ function Match:_enterSelection()
 	self.sim = nil
 	self.lastRound = nil
 	for side = 1, 2 do
-  self.offers[side]=table.clone(self.loadouts[side])
- end
+		self.offers[side] = table.clone(self.loadouts[side])
+	end
 	self:_setPhase("Selection", cfg.Timing.Selection)
 	self:_broadcastState()
 end
@@ -220,7 +223,7 @@ function Match:_enterLaunch()
 	-- Unconfirmed aims keep the default (towards the opponent's start)
 	self.sim = CombatSim.new({
 		combat = cfg.Combat,
-        rng = self.deps.rng,
+		rng = self.deps.rng,
 		abilities = self.deps.abilities,
 		balls = {
 			{ def = cfg.Balls[self.selections[1]], dirX = self.aims[1].x, dirY = self.aims[1].y },
