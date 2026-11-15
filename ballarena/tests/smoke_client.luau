@@ -221,7 +221,7 @@ if economy and bagGui and revealGui then
 	check(details.BallName.Text == "Heavy", "selecting a ball shows it in detail")
 	check(details.Stage.Preview:FindFirstChildOfClass("WorldModel") ~= nil, "with a model of the ball")
 	check(details.Ability.Text.Text ~= "" and details.Description.Text ~= "", "and what it does")
-	check(details.HEALTH.Track.Value.Text == "158", "and its health")
+	check(details.HEALTH.Track.Value.Text == "165", "and its health")
 	check(
 		bagPanel.LoadoutSlots.Slot2.Select.BallName.Text == "Heavy",
 		"loadout slots show the equipped balls"
@@ -340,7 +340,7 @@ for i = 1, 30 do
 end
 local hpText
 for _, d in ui.HUD.Player1:GetDescendants() do
-	if d:IsA("TextLabel") and string.find(d.Text, "/ 100") then
+	if d:IsA("TextLabel") and string.find(d.Text, "^%d+ / %d+$") then
 		hpText = d.Text
 	end
 end

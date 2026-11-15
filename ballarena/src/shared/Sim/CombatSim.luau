@@ -131,6 +131,50 @@ function CombatSim:Impact(ball)
 	local a = ball.def.ability
 	return if a and a.type == "Verity" then a.phases[ball.abilityState.phase] else ball.def.impactDamage
 end
+-- Impact damage for the collision that just happened: a ball that drove straight into
+-- the other hits harder than one that was caught from the side.
+function CombatSim:_impactNow(ball)
+	local glance = self.combat.ImpactGlance
+	local direct = self.combat.ImpactDirect
+	local base = self:Impact(ball)
+	if not glance or not direct or not self.facing then
+		return base
+	end
+	return base * (glance + (direct - glance) * self.facing[ball.side])
+end
+--[[
+	Used by shooting abilities: the direction to fire in so that a straight shot meets
+	the target where it is GOING to be, not where it is now. It follows the target's
+	current direction, including bounces off the walls. The shot still flies straight
+	(no homing), so a bump between the balls or a late turn can make it miss.
+	`lead` scales the prediction: 1 = full, 0 = aim at where the target is now
+	(default: Config.Combat.ShotLead).
+]]
+function CombatSim:AimAt(fromX: number, fromY: number, target: Ball, shotSpeed: number, lead: number?)
+	local amount = lead or self.combat.ShotLead or 1
+	local limitX, limitY = self.halfW - target.radius, self.halfH - target.radius
+	-- Reflects a coordinate back into the field, like a ball bouncing between two walls
+	local function fold(value: number, limit: number): number
+		if limit <= 0 then
+			return 0
+		end
+		local span = limit * 4
+		local v = (value + limit) % span
+		if v > limit * 2 then
+			v = span - v
+		end
+		return v - limit
+	end
+	local px, py = target.x, target.y
+	local t = math.sqrt((px - fromX) ^ 2 + (py - fromY) ^ 2) / shotSpeed
+	for _ = 1, 4 do
+		px = fold(target.x + target.vx * t * amount, limitX)
+		py = fold(target.y + target.vy * t * amount, limitY)
+		t = math.sqrt((px - fromX) ^ 2 + (py - fromY) ^ 2) / shotSpeed
+	end
+	return normalize(px - fromX, py - fromY)
+end
+
 -- Used by abilities: spawns a projectile that flies in a straight line.
 function CombatSim:SpawnProjectile(owner: number, x: number, y: number, dirX: number, dirY: number, opts)
 	local dx, dy = normalize(dirX, dirY)
@@ -235,6 +279,14 @@ function CombatSim:_collideBalls(): boolean
 
 	-- Elastic bounce between equal masses: swap the velocity components along the normal,
 	-- but only if they are moving towards each other.
+	-- How squarely each ball was driving into the other (1 = straight at it, 0 = it
+	-- was moving sideways or away and got hit). Used for the impact damage.
+	local speedA = math.sqrt(a.vx * a.vx + a.vy * a.vy)
+	local speedB = math.sqrt(b.vx * b.vx + b.vy * b.vy)
+	self.facing = {
+		if speedA > 1e-6 then math.max(0, (a.vx * nx + a.vy * ny) / speedA) else 0,
+		if speedB > 1e-6 then math.max(0, -(b.vx * nx + b.vy * ny) / speedB) else 0,
+	}
 	local relative = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny
 	if relative < 0 then
 		local aN = a.vx * nx + a.vy * ny
@@ -403,8 +455,9 @@ function CombatSim:Step(dt: number)
 		if contact then
 			if not pair.touching and self.time >= pair.cooldownUntil then
 				-- New encounter: both deal their impact damage this step
-				pendingDamage[2] += self:Impact(a)
-				pendingDamage[1] += self:Impact(b)
+				local impactA, impactB = self:_impactNow(a), self:_impactNow(b)
+				pendingDamage[2] += impactA
+				pendingDamage[1] += impactB
 				pair.cooldownUntil = self.time + self.combat.HitCooldown
 				local hx, hy = (a.x + b.x) / 2, (a.y + b.y) / 2
 				if self:Impact(a) > 0 then
@@ -412,7 +465,7 @@ function CombatSim:Step(dt: number)
 						kind = "hit",
 						source = "impact",
 						side = 2,
-						damage = self:Impact(a),
+						damage = impactA,
 						x = hx,
 						y = hy,
 					})
@@ -422,7 +475,7 @@ function CombatSim:Step(dt: number)
 						kind = "hit",
 						source = "impact",
 						side = 1,
-						damage = self:Impact(b),
+						damage = impactB,
 						x = hx,
 						y = hy,
 					})

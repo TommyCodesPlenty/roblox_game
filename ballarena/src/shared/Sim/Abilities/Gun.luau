@@ -1,6 +1,8 @@
 --[[
 	Gun ability: every `interval` seconds (first shot after `firstShotDelay`), fire one
-	projectile in a straight line at the opponent's CURRENT position. No homing.
+	projectile in a straight line at where the opponent is heading (see CombatSim:AimAt).
+	No homing: once fired, a shot never turns. `lead` (0 to 1, default 1) is how much of
+	the opponent's movement the gun allows for.
 	Projectiles vanish on a hit, on touching a wall, or after `projectileLifetime`.
 
 	Ability module contract (any new ability follows the same shape):
@@ -25,12 +27,7 @@ function Gun.Step(sim, ball, state, _dt, _pendingDamage)
 	-- `while` so a long server hitch can't silently skip a shot
 	while sim.time >= state.nextShotAt - 1e-9 do
 		local target = sim:Opponent(ball.side)
-		local dx, dy = target.x - ball.x, target.y - ball.y
-		local m = math.sqrt(dx * dx + dy * dy)
-		if m < 1e-6 then
-			dx, dy, m = 1, 0, 1
-		end
-		dx, dy = dx / m, dy / m
+		local dx, dy = sim:AimAt(ball.x, ball.y, target, def.projectileSpeed, def.lead)
 		local critical = def.criticalChance and sim.rng:NextNumber() < def.criticalChance
 		local radius = if critical then def.criticalRadius else def.projectileRadius
 		local damage = if critical then def.criticalDamage else def.damage

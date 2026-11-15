@@ -42,8 +42,8 @@ no map.
 | Pad cancel | Step off a pad during the 3 s countdown. It should cancel. |
 | Selection timeout | Don't click a card. After 12 s a random offered ball is picked. |
 | Aim timeout | Don't confirm. After 8 s you launch towards the opponent's start. |
-| Damage | Default vs Heavy: one bump costs each ball the other's body damage (see `Config/Balls.luau`). |
-| Gun Ball | Fires straight shots at the opponent on a timer. Shots never home in. |
+| Damage | Default vs Heavy: a bump costs each ball the other's body damage (see `Config/Balls.luau`). The ball that drives straight in hits harder than one caught from the side. |
+| Gun Ball | Fires straight shots on a timer, aimed a little ahead of where the opponent is heading. Shots never turn in flight. |
 | Camera | From the first second of a match the screen shows the playfield, not your character. |
 | Dispensers | Walk to a capsule machine (Normal on the right, Brainrot on the left), press Dispense. The prize strip scrolls and stops on your ball, and it is in your bag. |
 | Reduced motion | In a dispenser window, switch "Reduced motion" on. The prize fades in instead of scrolling. |
@@ -63,7 +63,7 @@ CONFIRM. On mobile, drag the round "DRAG TO AIM" pad, then press CONFIRM.
 Change only the files in `ballarena/src/shared/Config/`:
 
 - `Balls.luau`: health, impact damage, Gun Ball shot timing, damage, speed and lifetime, colours.
-- `Combat.luau`: ball radius (4), start speed (32) and how fast it ramps up, field size (50 × 36), hit cooldown, snapshot rates.
+- `Combat.luau`: ball radius (4), start speed (24) and how fast it ramps up (to 40), field size (50 × 36), how well shooters aim ahead (`ShotLead`), how much harder a straight-on ram hits than a glancing one (`ImpactDirect`, `ImpactGlance`), hit cooldown, snapshot rates.
 - `Sides.luau`: the blue (left) and red (right) player colours.
 - `Theme.luau`: the cartoon colour palette used by the world, the arenas and every menu.
 - `Sounds.luau`: which sound plays for each event, with volume and pitch.
@@ -77,6 +77,10 @@ Coins and rarities are in `shared/Economy.luau` (coins per win, loss and draw, t
 dispensers with their balls and prices, the chance of each rarity) and
 `shared/Daily.luau` (the daily goals and their rewards). The prize strip's speed, card
 count, colours and sounds are in `shared/DispenserRevealConfig.luau`.
+
+After changing ball stats or combat numbers, check the balance (see "Automated checks"):
+`lune run ballarena/tests/balance.luau` makes every ball fight every other ball and
+prints each ball's win share. Aim for everything between about 40% and 60%.
 
 ## Add a new ball
 
@@ -122,6 +126,7 @@ These run outside Roblox with [Lune](https://github.com/lune-org/lune):
 
 ```powershell
 lune run ballarena/tests/run.luau            # simulation, match rules, lobby (pure logic)
+lune run ballarena/tests/balance.luau        # every ball vs every ball: win share, round length, shot accuracy
 rojo build ballarena.project.json -o BallArena.rbxl
 lune run ballarena/tests/smoke_server.luau   # real server scripts with fake players
 lune run ballarena/tests/smoke_client.luau   # real client scripts with fake server messages

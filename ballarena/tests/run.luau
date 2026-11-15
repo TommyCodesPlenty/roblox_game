@@ -110,13 +110,14 @@ test("every ball has sane stats, a rarity and the cartoon material", function()
 		truthy(Config.Balls[id], "starter " .. id .. " exists")
 	end
 	eq(Config.Combat.BallRadius, 4)
-	eq(Config.Combat.BallSpeed, 32)
+	eq(Config.Combat.BallSpeed, 24)
 	eq(Config.Combat.FieldWidth, 50)
 	eq(Config.Combat.FieldHeight, 36)
 end)
 
 test("Default vs Heavy head-on: both take damage in the same step, exactly once", function()
 	local sim = newSim("Default", "Heavy", { 1, 0 }, { -1, 0 })
+	local direct = Config.Combat.ImpactDirect -- head-on: both drive straight in
 	local hitStep
 	for i = 1, 120 do
 		sim:Step(DT)
@@ -124,8 +125,18 @@ test("Default vs Heavy head-on: both take damage in the same step, exactly once"
 		local B = Config.Balls
 		if a.health < B.Default.maxHealth or b.health < B.Heavy.maxHealth then
 			hitStep = i
-			eq(a.health, B.Default.maxHealth - B.Heavy.impactDamage, "Default took Heavy's impact damage")
-			eq(b.health, B.Heavy.maxHealth - B.Default.impactDamage, "Heavy took Default's impact damage")
+			near(
+				a.health,
+				B.Default.maxHealth - B.Heavy.impactDamage * direct,
+				1e-6,
+				"Default took Heavy's impact"
+			)
+			near(
+				b.health,
+				B.Heavy.maxHealth - B.Default.impactDamage * direct,
+				1e-6,
+				"Heavy took Default's impact"
+			)
 			break
 		end
 	end
@@ -134,8 +145,35 @@ test("Default vs Heavy head-on: both take damage in the same step, exactly once"
 	for _ = 1, 20 do
 		sim:Step(DT)
 	end
-	eq(sim.balls[1].health, Config.Balls.Default.maxHealth - Config.Balls.Heavy.impactDamage)
-	eq(sim.balls[2].health, Config.Balls.Heavy.maxHealth - Config.Balls.Default.impactDamage)
+	near(sim.balls[1].health, Config.Balls.Default.maxHealth - Config.Balls.Heavy.impactDamage * direct, 1e-6)
+	near(sim.balls[2].health, Config.Balls.Heavy.maxHealth - Config.Balls.Default.impactDamage * direct, 1e-6)
+end)
+
+test("a ball caught from the side deals less impact damage than the one driving in", function()
+	-- Left ball drives straight at the right ball, which is moving straight up
+	local sim = newSim("Default", "Default", { 1, 0 }, { 0, 1 })
+	sim.balls[1].x = -4
+	sim.balls[2].y = -10 -- so it crosses right in front of the left ball
+	for _ = 1, 240 do
+		sim:Step(DT)
+		if sim.balls[1].health < Config.Balls.Default.maxHealth then
+			break
+		end
+	end
+	local lost1 = Config.Balls.Default.maxHealth - sim.balls[1].health
+	local lost2 = Config.Balls.Default.maxHealth - sim.balls[2].health
+	truthy(lost1 > 0 and lost2 > 0, "they never collided")
+	truthy(lost2 > lost1, `the rammed ball should lose more ({lost2} vs {lost1})`)
+end)
+
+test("shooters aim ahead of a moving target", function()
+	local sim = newSim("Default", "Default", { 0, 1 }, { 0, 1 })
+	local target = sim.balls[2]
+	local dx, dy = sim:AimAt(sim.balls[1].x, sim.balls[1].y, target, 80, 1)
+	truthy(dx > 0 and dy > 0, "full lead aims above a target that is moving up")
+	local nx, ny = sim:AimAt(sim.balls[1].x, sim.balls[1].y, target, 80, 0)
+	near(ny, 0, 1e-6, "no lead aims straight at the target")
+	truthy(nx > 0)
 end)
 
 test("walls deal no damage and keep balls inside", function()
@@ -151,8 +189,8 @@ test("walls deal no damage and keep balls inside", function()
 			near(math.sqrt(ball.vx ^ 2 + ball.vy ^ 2), expected, 1e-6, "both balls share the ramped speed")
 		end
 	end
-	eq(sim.balls[1].health, 100)
-	eq(sim.balls[2].health, 100)
+	eq(sim.balls[1].health, Config.Balls.Default.maxHealth)
+	eq(sim.balls[2].health, Config.Balls.Default.maxHealth)
 	eq(sim.finished, false)
 end)
 

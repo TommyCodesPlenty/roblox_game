@@ -40,13 +40,18 @@ function T.Run()
 		b.x = 3.9
 		a.y = 0
 		b.y = 0
-		a.vx = 0
+		-- Head-on, so both deal their full straight-on impact (Combat.ImpactDirect)
+		a.vx = 1
 		a.vy = 0
-		b.vx = 0
+		b.vx = -1
 		b.vy = 0
 		s:Step(1 / 60)
 		eq(a.abilityState.phase, 2)
-		near(b.health, Config.Balls.Default.maxHealth - Config.Balls.Verity.ability.phases[1])
+		near(
+			b.health,
+			Config.Balls.Default.maxHealth
+				- Config.Balls.Verity.ability.phases[1] * (Config.Combat.ImpactDirect or 1)
+		)
 		eq(rolls, 1)
 		Ab.Verity.Damaged(s, a, a.abilityState)
 		eq(a.abilityState.phase, 3)

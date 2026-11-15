@@ -7,7 +7,7 @@ function C.Step(sim, b, s)
 		return
 	end
 	local t = sim:Opponent(b.side)
-	local dx, dy = sim.Normalize(t.x - b.x, t.y - b.y)
+	local dx, dy = sim:AimAt(b.x, b.y, t, s.def.projectileSpeed, s.def.lead)
 	local p = sim:SpawnProjectile(b.side, b.x, b.y, dx, dy, {
 		speed = s.def.projectileSpeed,
 		radius = s.def.projectileRadius,
