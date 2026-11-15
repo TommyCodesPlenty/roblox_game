@@ -1,0 +1,45 @@
+Exported read-only from Roblox Studio on 2026-11-15 (place 98963050825642).
+Source: ball_expansion_20261114
+Scripts: 36, total source 177532 bytes. Non-script instances: 5.
+
+ReplicatedStorage_BallArena [Folder]
+ReplicatedStorage_BallArena/Config [ModuleScript] 463 bytes
+ReplicatedStorage_BallArena/Config/Balls [ModuleScript] 2988 bytes
+ReplicatedStorage_BallArena/Config/Combat [ModuleScript] 1337 bytes
+ReplicatedStorage_BallArena/Config/Inventory [ModuleScript] 161 bytes
+ReplicatedStorage_BallArena/Config/Layout [ModuleScript] 2248 bytes
+ReplicatedStorage_BallArena/Config/Practice [ModuleScript] 474 bytes
+ReplicatedStorage_BallArena/Config/Rules [ModuleScript] 265 bytes
+ReplicatedStorage_BallArena/Config/Sides [ModuleScript] 374 bytes
+ReplicatedStorage_BallArena/Config/Timing [ModuleScript] 357 bytes
+ReplicatedStorage_BallArena/Daily [ModuleScript] 1018 bytes
+ReplicatedStorage_BallArena/Economy [ModuleScript] 218 bytes
+ReplicatedStorage_BallArena/MatchRules [ModuleScript] 853 bytes
+ReplicatedStorage_BallArena/Net [ModuleScript] 1425 bytes
+ReplicatedStorage_BallArena/Sampling [ModuleScript] 987 bytes
+ReplicatedStorage_BallArena/Sim [Folder]
+ReplicatedStorage_BallArena/Sim/Abilities [ModuleScript] 218 bytes
+ReplicatedStorage_BallArena/Sim/Abilities/Gun [ModuleScript] 1773 bytes
+ReplicatedStorage_BallArena/Sim/CombatSim [ModuleScript] 12464 bytes
+ReplicatedStorage_BallArena/StoreCatalogue [ModuleScript] 281 bytes
+ServerScriptService_BallArena [Folder]
+ServerScriptService_BallArena/ArenaBuilder [ModuleScript] 13274 bytes
+ServerScriptService_BallArena/ArenaService [ModuleScript] 13759 bytes
+ServerScriptService_BallArena/CharacterLock [ModuleScript] 2246 bytes
+ServerScriptService_BallArena/DataService [ModuleScript] 10508 bytes
+ServerScriptService_BallArena/Dispenser [ModuleScript] 2901 bytes
+ServerScriptService_BallArena/Lobby [ModuleScript] 5067 bytes
+ServerScriptService_BallArena/LobbyExtension [ModuleScript] 4910 bytes
+ServerScriptService_BallArena/Main [Script] 1816 bytes
+ServerScriptService_BallArena/Match [ModuleScript] 13366 bytes
+ServerScriptService_BallArena/SimScheduler [ModuleScript] 2901 bytes
+StarterPlayer_StarterPlayerScripts_BallArena [Folder]
+StarterPlayer_StarterPlayerScripts_BallArena/Controllers [Folder]
+StarterPlayer_StarterPlayerScripts_BallArena/Controllers/AimController [ModuleScript] 10465 bytes
+StarterPlayer_StarterPlayerScripts_BallArena/Controllers/CameraController [ModuleScript] 4402 bytes
+StarterPlayer_StarterPlayerScripts_BallArena/Controllers/EconomyUI [ModuleScript] 11825 bytes
+StarterPlayer_StarterPlayerScripts_BallArena/Controllers/RenderController [ModuleScript] 17284 bytes
+StarterPlayer_StarterPlayerScripts_BallArena/Controllers/State [ModuleScript] 2298 bytes
+StarterPlayer_StarterPlayerScripts_BallArena/Controllers/StoreController [ModuleScript] 9100 bytes
+StarterPlayer_StarterPlayerScripts_BallArena/Controllers/UIController [ModuleScript] 22919 bytes
+StarterPlayer_StarterPlayerScripts_BallArena/Main [LocalScript] 587 bytes

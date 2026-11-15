@@ -1,0 +1,32 @@
+Exported read-only from Roblox Studio on 2026-11-15 (place 98963050825642).
+Source: live_studio_20261115_1935/ReplicatedStorage_BallArena
+Scripts: 27, total source 54706 bytes. Non-script instances: 1.
+
+BallStats [ModuleScript] 1337 bytes
+BallVisuals [ModuleScript] 7760 bytes
+Config [ModuleScript] 463 bytes
+Config/Balls [ModuleScript] 7971 bytes
+Config/Combat [ModuleScript] 1337 bytes
+Config/Inventory [ModuleScript] 161 bytes
+Config/Layout [ModuleScript] 2248 bytes
+Config/Practice [ModuleScript] 474 bytes
+Config/Rules [ModuleScript] 265 bytes
+Config/Sides [ModuleScript] 374 bytes
+Config/Timing [ModuleScript] 357 bytes
+CurrencyIcon [ModuleScript] 843 bytes
+Daily [ModuleScript] 1018 bytes
+DispenserRevealConfig [ModuleScript] 559 bytes
+DispenserRevealLayout [ModuleScript] 654 bytes
+Economy [ModuleScript] 2213 bytes
+Loadout [ModuleScript] 1835 bytes
+MatchRules [ModuleScript] 853 bytes
+Net [ModuleScript] 1425 bytes
+Sampling [ModuleScript] 987 bytes
+Sim [Folder]
+Sim/Abilities [ModuleScript] 150 bytes
+Sim/Abilities/Bat [ModuleScript] 1801 bytes
+Sim/Abilities/CR6 [ModuleScript] 592 bytes
+Sim/Abilities/Gun [ModuleScript] 2460 bytes
+Sim/Abilities/Verity [ModuleScript] 342 bytes
+Sim/Abilities/Zone [ModuleScript] 1315 bytes
+Sim/CombatSim [ModuleScript] 14912 bytes

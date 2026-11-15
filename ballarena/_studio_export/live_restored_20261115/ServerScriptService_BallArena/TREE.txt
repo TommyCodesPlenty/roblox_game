@@ -1,0 +1,12 @@
+Exported read-only from Roblox Studio on 2026-11-15 (place 98963050825642).
+Source: live_restored_20261115/ServerScriptService_BallArena
+Scripts: 8, total source 70829 bytes. Non-script instances: 0.
+
+ArenaBuilder [ModuleScript] 24780 bytes
+ArenaService [ModuleScript] 13759 bytes
+CharacterLock [ModuleScript] 2246 bytes
+DataService [ModuleScript] 7658 bytes
+Lobby [ModuleScript] 5067 bytes
+Main [Script] 1060 bytes
+Match [ModuleScript] 13358 bytes
+SimScheduler [ModuleScript] 2901 bytes

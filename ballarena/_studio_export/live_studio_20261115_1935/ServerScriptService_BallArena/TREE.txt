@@ -1,0 +1,23 @@
+Exported read-only from Roblox Studio on 2026-11-15 (place 98963050825642).
+Source: live_studio_20261115_1935/ServerScriptService_BallArena
+Scripts: 18, total source 118212 bytes. Non-script instances: 1.
+
+ArenaBuilder [ModuleScript] 11937 bytes
+ArenaService [ModuleScript] 14781 bytes
+BalanceHarness [ModuleScript] 2349 bytes
+CharacterLock [ModuleScript] 2246 bytes
+DataService [ModuleScript] 15410 bytes
+Dispenser [ModuleScript] 3648 bytes
+DispenserService [ModuleScript] 1512 bytes
+ExpansionTests [Folder]
+ExpansionTests/DataServiceMock [ModuleScript] 15427 bytes
+ExpansionTests/LoadoutTests [ModuleScript] 5957 bytes
+ExpansionTests/LobbyEconomyTests [ModuleScript] 4911 bytes
+ExpansionTests/MockStore [ModuleScript] 335 bytes
+ExpansionTests/RevealTests [ModuleScript] 4097 bytes
+ExpansionTests/Validation [ModuleScript] 6959 bytes
+Lobby [ModuleScript] 5465 bytes
+LobbyExtension [ModuleScript] 1822 bytes
+Main [Script] 4530 bytes
+Match [ModuleScript] 13925 bytes
+SimScheduler [ModuleScript] 2901 bytes
