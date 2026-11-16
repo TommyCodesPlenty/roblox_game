@@ -1,0 +1,35 @@
+# Packages for the starter kit. Run `wally install` in this folder.
+# Every package here is free and MIT or Apache-2.0 licensed (see THIRD_PARTY_NOTICES.md).
+[package]
+name = "tommycodesplenty/starter-kit"
+version = "0.1.0"
+registry = "https://github.com/UpliftGames/wally-index"
+realm = "shared"
+private = true
+
+# Shared: ReplicatedStorage.Packages (server and client)
+[dependencies]
+Signal = "sleitnick/signal@2.0.3"      # events between your own modules
+Trove = "sleitnick/trove@1.8.0"        # cleans up connections, instances, tweens
+T = "osyrisrblx/t@3.1.1"               # checks remote arguments (anti-exploit)
+Promise = "evaera/promise@4.0.0"       # async code without callback soup
+Charm = "littensy/charm@0.11.1"        # state atoms (shared game state)
+CharmSync = "littensy/charm-sync@0.4.1" # syncs Charm state server -> client
+Ripple = "littensy/ripple@0.10.2"      # springs and tweens for UI motion
+Cmdr = "evaera/cmdr@1.13.1"            # in-game admin/dev console (F2)
+Iris = "michael-48/iris@2.3.1"         # quick debug panels (Dear ImGui style)
+
+# Server only: ServerScriptService.ServerPackages
+[server-dependencies]
+ProfileStore = "lm-loleris/profilestore@1.0.3"   # player saving with session lock
+
+# Optional, add when a game needs them (all MIT):
+# Fusion = "elttob/fusion@0.3.0"            # reactive UI
+# Vide = "centau/vide@0.4.1"                # reactive UI, smaller
+# React = "jsdotlua/react@17.2.1"           # React for Roblox (with ReactRoblox below)
+# ReactRoblox = "jsdotlua/react-roblox@17.2.1"
+# Jecs = "ukendio/jecs@0.11.0"              # entity component system (lots of NPCs/projectiles)
+# ByteNet = "ffrostflame/bytenet@0.4.6"     # compact buffer networking
+# Component = "sleitnick/component@2.4.8"   # CollectionService tag -> behaviour
+# Timer = "sleitnick/timer@2.0.0"
+# WindShake = "boatbomber/windshake@2.0.3"  # wind on grass/trees (cheap VFX)
