@@ -1,8 +1,8 @@
-# Cast Into The Sky
+# Rocket Incremental
 
-A Roblox game: throw a net into the sky, the higher it goes the rarer the catch.
+A Roblox incremental game: upgrade a little rocket and fly it higher through the sky layers.
 
-- Design doc (source of truth for every number): https://claude.ai/artifact/7Tz5FH7x5PrTWbt6YkFV96
+- Design doc: https://claude.ai/artifact/L4jtHtKR6Pue7wfQijFwPP
 - Code lives here in Git and is synced into Roblox Studio with **Rojo**.
 - The map, models and UI art are built in Studio and saved by **Team Create**.
 
@@ -69,8 +69,8 @@ Do this every time you work on code.
 3. Go to the **Plugins** tab → **Rojo** → **Connect**.
 4. Press **Play**. The Output window should show:
    ```
-   [Server] Cast Into The Sky server started with 13 modules
-   [Client] Cast Into The Sky client started with 11 modules
+   [Server] Rocket Incremental server started with 2 modules
+   [Client] Rocket Incremental client started with 1 modules
    ```
    If you see that, the setup works.
 
@@ -86,7 +86,7 @@ Every time you save a file in VS Code, it appears in Studio within a second.
 | `Packages/` | `ReplicatedStorage.Packages` |
 | `ServerPackages/` | `ServerScriptService.ServerPackages` |
 
-Anything outside those folders (Workspace, the catch models in `ReplicatedStorage.Catches`, Lighting, StarterGui) is **not** touched by Rojo. Build those in Studio.
+Anything outside those folders (Workspace, models you make, Lighting, StarterGui) is **not** touched by Rojo. Build those in Studio.
 
 ---
 
@@ -95,7 +95,7 @@ Anything outside those folders (Workspace, the catch models in `ReplicatedStorag
 Team Create lets you and your friend build the map in the same place at the same time. Rojo handles the scripts. They work together if you follow four rules:
 
 1. **Scripts: edit only in VS Code.** Never edit a script inside the Rojo folders above in Studio. The next sync overwrites it and your change is lost.
-2. **Map, models and UI art: build only in Studio.** Team Create saves them automatically. Put catch models in a `ReplicatedStorage.Catches` folder (outside `Shared`), so Rojo leaves them alone.
+2. **Map, models and UI art: build only in Studio.** Team Create saves them automatically. Put models in a `ReplicatedStorage.Models` folder (outside `Shared`), so Rojo leaves them alone.
 3. **Pull before you connect.** In GitHub Desktop click **Fetch origin** → **Pull** before connecting Rojo. When you connect, your local files are pushed into the shared place for both of you, so you want the latest code.
 4. **One Rojo connection at a time.** If both of you connect with different code, you overwrite each other. Say "I'm syncing" in your chat, and disconnect when you're done.
 
@@ -124,7 +124,7 @@ The game lives in a Roblox **Group**, so access comes from group roles, not pers
 ## 5. Day-to-day Git workflow (GitHub Desktop)
 
 1. **Fetch origin** → **Pull** to get your friend's changes.
-2. **Current branch → New branch** for each feature, e.g. `throw-meter`.
+2. **Current branch → New branch** for each feature, e.g. `flight-minigame`.
 3. Edit in VS Code, test in Studio.
 4. In GitHub Desktop, write a short summary and click **Commit**, then **Push origin**.
 5. Click **Create Pull Request**, have a look, and merge it on GitHub.
@@ -134,35 +134,26 @@ The game lives in a Roblox **Group**, so access comes from group roles, not pers
 ## 6. How the code is organised
 
 - `src/shared/Config/` holds **every number** in the game (layers, odds, prices, events). Tuning after a playtest means editing only these files.
-- `src/server/Services/` holds one module per server system (throw validation, rolls, saving, economy and so on). The server decides every result; the client only sends what the player pressed.
+- `src/server/Services/` holds one module per server system (lobby, pads, saving, economy and so on). The server decides every result; the client only sends what the player pressed.
 - `src/client/Controllers/` holds input, UI and visual effects.
 - `Main.server.luau` and `Main.client.luau` load every module in their folder, call `Init()` on all of them, then `Start()`. To add a system, add a new module with `Init` and `Start`; nothing else to register.
 
-All modules are stubs for now. Each one's header says what it does and which section of the design doc describes it.
-
 | Server service | Does |
 |---|---|
-| ThrowService | Validates throws, Power to layer, net flight |
-| RollService | Rarity, size and mutation rolls with luck |
-| ReelService | Reel-in minigame for Rare+ catches |
-| DataService | ProfileStore saving, inventory, settings |
-| EconomyService | Passive income, cash, offline earnings |
-| IndexService | Index, Master Index, display case |
-| UpgradeService | Gym gear and nets |
-| RebirthService | Rebirth and Ascension |
-| EventService | Timed server events |
-| QuestService | Daily quests, streak, bounty board |
-| Social | Friend boost, invites, announcements |
-| MonetizationService | Gamepasses and dev products |
-| Analytics | Wrapper around Roblox AnalyticsService |
+| LobbyBuilder | Builds the floating launch field from `Config/Lobby.luau`: island, 8 launch pads, Workshop, Relic Museum, Core Reactor, Store, signs, the Fog Wall overhead, clouds and sky lighting |
+| PadService | Gives each player their own pad, puts them next to it on spawn, handles the Launch and station prompts |
 
 | Client controller | Does |
 |---|---|
-| ThrowController | Charge meter, Perfect, release |
-| ReelController | Reel-in input and UI |
-| HUD, ShopUI, IndexUI | Screens |
-| OnboardingController | First 60 seconds |
-| CameraFX, RevealFX, UIFX, SkyGrade, SoundFX | Polish effects |
+| LobbyUI | Shows short server messages as a toast at the top of the screen |
+
+### The lobby
+
+The lobby is built by code when the server starts, so it lives in Git. It floats at height 300, so it never overlaps an old map on the ground.
+
+- **Change the layout:** edit `src/shared/Config/Lobby.luau` (sizes, colours, station names) and press Play.
+- **Hand-edit it in Studio instead:** press Play, select `Workspace.Lobby` in the Explorer, copy it (Ctrl+C), stop, paste it into Workspace (Ctrl+V) and save. When a `Lobby` is already in the place, the code uses it and does not build a new one.
+- **Server size:** set **Game Settings → Places → Max players** to 8, one per launch pad.
 
 ### Checking code
 

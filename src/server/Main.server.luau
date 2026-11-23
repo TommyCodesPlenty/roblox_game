@@ -38,4 +38,4 @@ for name, module in modules do
 	end
 end
 
-print(`[Server] Cast Into The Sky server started with {#folder:GetChildren()} modules`)
+print(`[Server] Rocket Incremental server started with {#folder:GetChildren()} modules`)

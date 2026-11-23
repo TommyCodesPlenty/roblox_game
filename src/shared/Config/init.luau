@@ -5,13 +5,5 @@
 ]]
 
 return table.freeze({
-	Rarities = require(script.Rarities),
-	Worlds = require(script.Worlds),
-	Catches = require(script.Catches),
-	Sizes = require(script.Sizes),
-	Mutations = require(script.Mutations),
-	Luck = require(script.Luck),
-	Upgrades = require(script.Upgrades),
-	Events = require(script.Events),
-	Products = require(script.Products),
+	Lobby = require(script.Lobby),
 })

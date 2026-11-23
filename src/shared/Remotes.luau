@@ -4,20 +4,20 @@
 
 	Usage:
 		local Remotes = require(ReplicatedStorage.Shared.Remotes)
-		Remotes.Event("ThrowRequest"):FireServer(charge)
+		Remotes.Event("Notify"):FireClient(player, "Hello")
 
-	Rule: the client only sends what the player did (charge %, button presses).
-	The server decides every result (layer, catch, cash). See doc section "Anti-exploit".
+	Rule: the client only sends what the player did (steering, button presses).
+	The server decides every result (height, pickups, cash).
 ]]
 
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local EVENTS = {
-	-- "ThrowRequest", "ThrowResult", "ReelInput", "CatchRevealed", "Announcement",
+	"Notify", -- server -> client: short message shown as a toast (LobbyUI)
 }
 local FUNCTIONS = {
-	-- "BuyUpgrade", "Rebirth",
+	-- "BuyUpgrade", "Rebirth", (added when those systems are built)
 }
 
 local FOLDER_NAME = "Remotes"
