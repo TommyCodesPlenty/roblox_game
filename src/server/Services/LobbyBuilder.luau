@@ -18,7 +18,6 @@
 	already in the place, this module leaves it alone and uses it as it is.
 ]]
 
-local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -94,7 +93,7 @@ local function label(
 	textLabel.BackgroundTransparency = 1
 	textLabel.Position = position
 	textLabel.Size = size
-	textLabel.Font = font
+	textLabel.FontFace = Font.fromEnum(font)
 	textLabel.Text = text
 	textLabel.TextColor3 = color
 	textLabel.TextScaled = true
@@ -279,7 +278,7 @@ local function buildPads(lobby: Model)
 		pad.Color = C.PadTop
 		pad.Material = Enum.Material.DiamondPlate
 		pad:SetAttribute("PadIndex", i)
-		CollectionService:AddTag(pad, "LaunchPad")
+		pad:AddTag("LaunchPad")
 
 		buildRocket("Rocket", CFrame.new(position + Vector3.new(0, 1, 0)), 1, model)
 
@@ -287,7 +286,8 @@ local function buildPads(lobby: Model)
 		local attachment = Instance.new("Attachment")
 		attachment.Name = "PromptAttachment"
 		attachment.Parent = pad
-		attachment.WorldPosition = position + Vector3.new(0, 4, 0) - dir(angle) * 3
+		attachment.CFrame =
+			pad.CFrame:ToObjectSpace(CFrame.new(position + Vector3.new(0, 4, 0) - dir(angle) * 3))
 
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.Name = "LaunchPrompt"
@@ -396,7 +396,7 @@ local function buildStation(folder: Folder, station: any)
 	prompt.RequiresLineOfSight = false
 	prompt:SetAttribute("StationId", station.Id)
 	prompt:SetAttribute("StationTitle", station.Title)
-	CollectionService:AddTag(prompt, "Station")
+	prompt:AddTag("Station")
 	prompt.Parent = counter
 
 	model.PrimaryPart = floor
