@@ -140,20 +140,43 @@ The game lives in a Roblox **Group**, so access comes from group roles, not pers
 
 | Server service | Does |
 |---|---|
-| LobbyBuilder | Builds the floating launch field from `Config/Lobby.luau`: island, 8 launch pads, Workshop, Relic Museum, Core Reactor, Store, signs, the Fog Wall overhead, clouds and sky lighting |
+| LobbyBuilder | Builds the gameplay layer of the lobby from `Config/Lobby.luau`: pad triggers and glowing rims, station prompts and titles, sign screens, spawn, the Fog Wall overhead and sky lighting |
 | PadService | Gives each player their own pad, puts them next to it on spawn, handles the Launch and station prompts |
+| ShowcaseService | Launches the giant rocket in the middle every 150 s with a countdown board and T-10 toasts |
 
 | Client controller | Does |
 |---|---|
 | LobbyUI | Shows short server messages as a toast at the top of the screen |
 
-### The lobby
+### The lobby art (Blender)
 
-The lobby is built by code when the server starts, so it lives in Git. It floats at height 300, so it never overlaps an old map on the ground.
+All models (terrain, mountains, ocean, city, launch complex, rockets, station buildings) are made by `tools/blender/build_lobby.py`. It exports one `RocketLobby.glb` with a small colour-palette texture, plus preview renders.
 
-- **Change the layout:** edit `src/shared/Config/Lobby.luau` (sizes, colours, station names) and press Play.
-- **Hand-edit it in Studio instead:** press Play, select `Workspace.Lobby` in the Explorer, copy it (Ctrl+C), stop, paste it into Workspace (Ctrl+V) and save. When a `Lobby` is already in the place, the code uses it and does not build a new one.
-- **Server size:** set **Game Settings → Places → Max players** to 8, one per launch pad.
+```powershell
+# with Blender installed:
+blender -b -P tools/blender/build_lobby.py -- out --render
+```
+
+Getting it into the place (once per new version of the art):
+
+1. In Studio: **File → Import 3D** and pick `RocketLobby.glb`. Keep the default settings and click **Import**.
+2. Open **View → Command Bar**, paste this and press Enter:
+   ```lua
+   require(game.ServerStorage.SetupLobbyArt)()
+   ```
+   It renames the model to `LobbyArt`, lines it up with the pads (using three marker cubes), anchors it and sets up collisions.
+3. Save the place.
+
+The gameplay layer (`Workspace.Lobby`) is already in the place file. If you change pad or station positions, change them in both `Config/Lobby.luau` and the top of `build_lobby.py`.
+
+### Building the place file
+
+```powershell
+rojo build default.project.json -o RocketIncremental.rbxl
+lune run tools/bake-lobby RocketIncremental.rbxl
+```
+
+`bake-lobby` saves `Workspace.Lobby` into the file so it shows in Studio without pressing Play.
 
 ### Checking code
 

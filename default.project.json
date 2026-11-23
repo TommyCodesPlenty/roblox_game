@@ -1,6 +1,8 @@
 {
   "name": "rocket-incremental",
-  "servePlaceIds": [98963050825642],
+  "servePlaceIds": [
+    98963050825642
+  ],
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
@@ -32,6 +34,12 @@
         "Client": {
           "$path": "src/client"
         }
+      }
+    },
+    "ServerStorage": {
+      "$className": "ServerStorage",
+      "SetupLobbyArt": {
+        "$path": "src/studio/SetupLobbyArt.luau"
       }
     }
   }

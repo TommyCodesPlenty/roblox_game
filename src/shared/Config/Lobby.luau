@@ -1,79 +1,83 @@
 --[[
-	Lobby layout: the floating launch field where every flight starts.
+	Lobby layout: the launch complex where every flight starts.
 	Distances are in studs. Angles are in degrees, 0 = +Z, going clockwise seen from above.
-	Change numbers here and press Play; LobbyBuilder rebuilds the lobby from them.
+
+	The buildings, terrain and city are Blender models (tools/blender/build_lobby.py, imported into
+	Studio as Workspace.LobbyArt). The numbers marked "matches Blender" must stay the same as the
+	ones at the top of that script, or the prompts and pads will not line up with the models.
 ]]
 
 return table.freeze({
-	-- The island floats high in the sky so it never overlaps an old map at ground level.
-	Center = Vector3.new(0, 300, 0),
-	IslandRadius = 110,
-	IslandThickness = 12,
+	Center = Vector3.new(0, 0, 0), -- middle of the launch complex, at ground level
 
-	-- One launch pad per player (servers should be set to 8 players).
+	-- One launch pad per player (servers should be set to 8 players). Matches Blender.
 	PadCount = 8,
 	PadRingRadius = 72,
 	PadRadius = 9,
-	PadAngleOffset = 22.5, -- pads sit between the stations and the signs
+	PadAngleOffset = 22.5,
+	PadTopY = 1.05,
 
-	StationRingRadius = 40,
+	-- Station buildings sit on this ring and face the middle. Matches Blender.
+	StationRingRadius = 150,
+	StationCounterInset = 24, -- the counter (where the prompt is) is this far in from the building centre
 	Stations = table.freeze({
 		table.freeze({
 			Id = "Workshop",
 			Title = "WORKSHOP",
 			Subtitle = "Upgrade your rocket",
-			Color = Color3.fromRGB(255, 170, 40),
-			Angle = 45,
+			Color = Color3.fromRGB(255, 150, 40),
+			Angle = 40,
 		}),
 		table.freeze({
 			Id = "Index",
 			Title = "RELIC MUSEUM",
 			Subtitle = "Your relic index",
 			Color = Color3.fromRGB(80, 200, 255),
-			Angle = 135,
+			Angle = 120,
 		}),
 		table.freeze({
 			Id = "Rebirth",
 			Title = "CORE REACTOR",
 			Subtitle = "Rebirth for Cores",
-			Color = Color3.fromRGB(190, 90, 255),
-			Angle = 225,
+			Color = Color3.fromRGB(190, 110, 255),
+			Angle = 240,
 		}),
 		table.freeze({
 			Id = "Shop",
 			Title = "STORE",
 			Subtitle = "Boosts and passes",
 			Color = Color3.fromRGB(90, 230, 120),
-			Angle = 315,
+			Angle = 320,
 		}),
 	}),
 
-	-- Signs between the stations.
-	WelcomeSignAngle = 0,
-	LeaderboardAngle = 180,
-	SignRingRadius = 44,
+	-- Spawn plaza and the two sign frames beside it (screens face +Z, towards the spawn). Matches Blender.
+	Spawn = Vector3.new(0, 0.7, 128),
+	HowToPlaySign = Vector3.new(-46, 0, 100),
+	LeaderboardSign = Vector3.new(46, 0, 100),
 
-	-- The first layer barrier hangs above the island so the next goal is always visible.
+	-- The first layer barrier hangs high above the complex so the next goal is always visible.
 	Barrier = table.freeze({
 		Name = "FOG WALL",
-		HeightAboveIsland = 260,
-		Radius = 150,
-		Thickness = 6,
+		Height = 520,
+		Radius = 320,
+		Thickness = 8,
 		Color = Color3.fromRGB(225, 230, 240),
 	}),
 
-	CloudCount = 36,
-	CloudSeed = 42, -- same clouds every time
+	-- The giant rocket in the middle launches on a timer for everyone to watch.
+	Showcase = table.freeze({
+		IntervalSeconds = 150, -- time between launches
+		AnnounceSeconds = 10, -- countdown toasts for the last N seconds
+		FlightHeight = 1800,
+		FlightSeconds = 14,
+		ResetSeconds = 20, -- how long until a new rocket is back on the mount
+		CountdownHeight = 135, -- where the "NEXT LAUNCH" board floats over the mount
+	}),
 
 	Colors = table.freeze({
-		Grass = Color3.fromRGB(95, 175, 85),
-		Plaza = Color3.fromRGB(205, 205, 215),
-		Rock = Color3.fromRGB(110, 100, 95),
 		PadFree = Color3.fromRGB(150, 150, 160),
 		PadOwned = Color3.fromRGB(0, 220, 255),
-		PadTop = Color3.fromRGB(60, 62, 70),
-		RocketBody = Color3.fromRGB(240, 240, 245),
-		RocketTrim = Color3.fromRGB(230, 60, 50),
 		Sign = Color3.fromRGB(30, 32, 40),
 		Text = Color3.fromRGB(255, 255, 255),
 	}),
