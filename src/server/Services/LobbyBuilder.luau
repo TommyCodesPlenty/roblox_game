@@ -175,9 +175,9 @@ local function buildPads(lobby: Model)
 
 		local billboard = Instance.new("BillboardGui")
 		billboard.Name = "OwnerBillboard"
-		billboard.Size = UDim2.fromOffset(260, 50)
+		billboard.Size = UDim2.new(16, 0, 3.2, 0) -- studs, so it shrinks with distance
 		billboard.StudsOffsetWorldSpace = Vector3.new(0, 19, 0)
-		billboard.MaxDistance = 220
+		billboard.MaxDistance = 260
 		billboard.LightInfluence = 0
 		billboard.Parent = pad
 		local ownerLabel = label(

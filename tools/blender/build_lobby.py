@@ -28,15 +28,15 @@ from mathutils import Matrix, Vector, noise
 # Layout shared with src/shared/Config/Lobby.luau
 # ----------------------------------------------------------------------------------------------
 PAD_COUNT = 8
-PAD_RING = 72
+PAD_RING = 110
 PAD_RADIUS = 9
 PAD_ANGLE_OFFSET = 22.5
-STATION_RING = 150
+STATION_RING = 230
 STATIONS = {"Workshop": 40, "Store": 320, "Museum": 120, "Reactor": 240}
-SPAWN = (0, 128)
-SIGN_SPOTS = [(-46, 100), (46, 100)]  # sign frames, screens face +z (towards spawn)
+SPAWN = (0, 200)
+SIGN_SPOTS = [(-62, 170), (62, 170)]  # sign frames, screens face +z (towards spawn)
 
-MAP_HALF = 800
+MAP_HALF = 1000
 
 # ----------------------------------------------------------------------------------------------
 # Palette (classic Roblox-ish brick colours)
@@ -74,6 +74,7 @@ class Group:
         self.verts = []
         self.faces = []
         self.colors = []
+        self.keep_winding = False
 
     def add(self, verts, faces, colors):
         base = len(self.verts)
@@ -225,37 +226,40 @@ def smoothstep(e0, e1, x):
     return t * t * (3 - 2 * t)
 
 
-CITY = (-730, -320, -320, 560)  # x0, x1, z0, z1
+RUNWAY_X = 520
+CITY = (-960, -550, -420, 620)  # x0, x1, z0, z1
 
 
 def flatness(x, z):
     """1 where the ground must be perfectly flat (complex, city, roads), 0 in the wild."""
-    d = math.hypot(x, z + 60)
-    complex_zone = 1 - smoothstep(330, 380, d)
-    vab = 1 - smoothstep(60, 110, max(abs(x) - 110, abs(z + 370) - 90, 0))
+    d = math.hypot(x, z)
+    complex_zone = 1 - smoothstep(470, 530, d)
+    vab = 1 - smoothstep(60, 110, max(abs(x) - 130, abs(z + 520) - 90, 0))
+    runway = 1 - smoothstep(20, 60, max(abs(x - RUNWAY_X) - 40, abs(z + 200) - 470, 0))
     cx0, cx1, cz0, cz1 = CITY
     city = 1 - smoothstep(10, 60, max(cx0 - x, x - cx1, cz0 - z, z - cz1, 0))
-    road = 1 - smoothstep(15, 45, max(abs(z - 300) - 15, 0) if -330 < x < 10 else 99)
-    return max(complex_zone, vab, city, road)
+    road = 1 - smoothstep(15, 45, max(abs(z - 440) - 15, 0) if -560 < x < 10 else 99)
+    return max(complex_zone, vab, city, road, runway)
 
 
 def height(x, z):
     flat = flatness(x, z)
     hills = 7 * noise.noise(Vector((x / 130, z / 130, 1.3))) + 3 * noise.noise(Vector((x / 45, z / 45, 7.7)))
-    edge = max(-z - 480, x * -1 - 760, z - 640, 0)
+    edge = max(-z - 690, x * -1 - 980, z - 790, 0)
     mountains = 0.0
     if edge > 0:
-        ridge = 1 - abs(noise.noise(Vector((x / 160, z / 160, 3.1))))
-        mountains = min(edge, 200) * (0.55 + 0.6 * ridge) + 25 * noise.noise(Vector((x / 60, z / 60, 9.9)))
+        ridge = 1 - abs(noise.noise(Vector((x / 220, z / 220, 3.1))))
+        ramp = smoothstep(0, 260, edge) * 230
+        mountains = ramp * (0.6 + 0.5 * ridge) + 12 * noise.noise(Vector((x / 90, z / 90, 9.9))) * smoothstep(0, 60, edge)
     h = (hills + mountains) * (1 - flat)
     # Ocean to the east: the land slopes down under the water line.
-    coast = smoothstep(430, 520, x)
+    coast = smoothstep(640, 730, x)
     h = h * (1 - coast) - 14 * coast
     return h
 
 
 def terrain_color(h, slope, x):
-    if h < 1.2 and x > 400:
+    if h < 1.2 and x > 600:
         return "sand"
     if h > 150:
         return "snow"
@@ -267,30 +271,34 @@ def terrain_color(h, slope, x):
 
 
 def build_terrain():
+    """Four connected tiles (shared vertices, faces wound upward) so Roblox shows every triangle."""
     cell = 20
     n = (2 * MAP_HALF) // cell
     half = n // 2
     hs = [[height(-MAP_HALF + i * cell, -MAP_HALF + j * cell) for j in range(n + 1)] for i in range(n + 1)]
-    for i in range(n):
-        for j in range(n):
-            x0 = -MAP_HALF + i * cell
-            z0 = -MAP_HALF + j * cell
-            tile = f"Terrain_{'W' if i < half else 'E'}{'N' if j < half else 'S'}"
-            g = G(tile)
-            corners = [(x0, z0, hs[i][j]), (x0 + cell, z0, hs[i + 1][j]),
-                       (x0 + cell, z0 + cell, hs[i + 1][j + 1]), (x0, z0 + cell, hs[i][j + 1])]
-            for tri in ((0, 1, 2), (0, 2, 3)):
-                pts = [corners[k] for k in tri]
-                hmax = max(p[2] for p in pts)
-                hmin = min(p[2] for p in pts)
-                slope = (hmax - hmin) / cell
-                col = terrain_color(sum(p[2] for p in pts) / 3, slope, x0)
-                g.add([P(*p) for p in pts], [(0, 1, 2)], [col])
-    # Skirt walls round the edge so the map never looks paper-thin.
-    g = G("Terrain_Base")
-    box(g, "rockdark", (2 * MAP_HALF, 2 * MAP_HALF, 40), T(0, 0, -60))
-    # Ocean reaches well past the map for a horizon.
-    box(G("Ocean"), "water", (1400, 3200, 1), T(470 + 700, 0, -4.5))
+    for ti, (i0, i1) in enumerate(((0, half), (half, n))):
+        for tj, (j0, j1) in enumerate(((0, half), (half, n))):
+            g = G(f"Terrain_{'WE'[ti]}{'NS'[tj]}")
+            g.keep_winding = True
+            index = {}
+            verts = []
+            for i in range(i0, i1 + 1):
+                for j in range(j0, j1 + 1):
+                    index[(i, j)] = len(verts)
+                    verts.append(P(-MAP_HALF + i * cell, -MAP_HALF + j * cell, hs[i][j]))
+            faces, cols = [], []
+            for i in range(i0, i1):
+                for j in range(j0, j1):
+                    a, b, c, d = index[(i, j)], index[(i + 1, j)], index[(i + 1, j + 1)], index[(i, j + 1)]
+                    x0 = -MAP_HALF + i * cell
+                    for tri, hts in (((a, c, b), (hs[i][j], hs[i + 1][j + 1], hs[i + 1][j])),
+                                     ((a, d, c), (hs[i][j], hs[i][j + 1], hs[i + 1][j + 1]))):
+                        slope = (max(hts) - min(hts)) / cell
+                        faces.append(tri)
+                        cols.append(terrain_color(sum(hts) / 3, slope, x0))
+            g.add(verts, faces, cols)
+    # A thick base under the map so its edge never looks paper-thin. The ocean is made in Studio.
+    box(G("Terrain_Base"), "rockdark", (2 * MAP_HALF, 2 * MAP_HALF, 40), T(0, 0, -60))
 
 
 # ----------------------------------------------------------------------------------------------
@@ -380,25 +388,28 @@ def car(g, x, z, rot, color):
 def build_complex():
     g = G("Complex_Ground")
     o = T(0, 0)
-    cyl(g, "concrete", 112, 0.3, 48, o)
-    annulus(g, ["concretedark"], 58, 59.5, 0.3, 0.36, 48, o)
-    annulus(g, ["concretedark"], 85, 86.5, 0.3, 0.36, 48, o)
+    cyl(g, "concrete", 155, 0.3, 64, o)
+    annulus(g, ["concretedark"], 88, 89.5, 0.3, 0.36, 64, o)
+    annulus(g, ["concretedark"], 132, 133.5, 0.3, 0.36, 64, o)
     annulus(g, ["yellow", "black"], 34, 36, 0.3, 0.38, 32, o)
     # Spawn plaza and roads.
-    box(g, "concrete2", (64, 44, 0.32), T(*SPAWN))
+    box(g, "concrete2", (90, 56, 0.32), T(*SPAWN))
     cyl(g, "blue", 9, 0.36, 24, T(*SPAWN))
     cyl(g, "white", 6.5, 0.4, 24, T(*SPAWN))
     road = G("Roads")
-    box(road, "asphalt", (20, 190, 0.25), T(0, 245))  # south road to the junction
-    box(road, "asphalt", (340, 20, 0.27), T(-160, 300))  # west road to the city
-    box(road, "asphalt", (20, 440, 0.25), T(-300, 300 - 30))  # highway along the city
-    for k in range(9):
-        box(road, "yellow", (0.6, 8, 0.3), T(0, 160 + k * 16))
+    box(road, "asphalt", (24, 225, 0.25), T(0, 340))  # south road to the junction
+    box(road, "asphalt", (562, 24, 0.27), T(-275, 440))  # west road to the city
+    box(road, "asphalt", (330, 24, 0.27), T(165, 440))  # east road to the runway
+    box(road, "asphalt", (24, 300, 0.25), T(RUNWAY_X - 60, 290))
+    for k in range(13):
+        box(road, "yellow", (0.6, 8, 0.3), T(0, 240 + k * 16))
+    for k in range(34):
+        box(road, "white", (8, 0.6, 0.32), T(-14 - k * 16, 440))
     for k in range(20):
-        box(road, "white", (8, 0.6, 0.32), T(-10 - k * 16, 300))
-    box(road, "gravel", (26, 200, 0.25), T(0, -205))  # crawlerway to the VAB
-    box(road, "gravel", (8, 200, 0.28), T(-7, -205))
-    box(road, "gravel", (8, 200, 0.28), T(7, -205))
+        box(road, "white", (8, 0.6, 0.32), T(14 + k * 16, 440))
+    box(road, "gravel", (28, 312, 0.25), T(0, -310))  # crawlerway to the VAB
+    box(road, "gravel", (8, 312, 0.28), T(-8, -310))
+    box(road, "gravel", (8, 312, 0.28), T(8, -310))
 
     # Central mount, flame trench, tower and the showcase rocket.
     g = G("LaunchMount")
@@ -442,7 +453,7 @@ def build_complex():
     lights = G("Floodlights")
     for k in range(4):
         dx, dz = ground_dir(45 + k * 90)
-        x, z = dx * 48, dz * 48
+        x, z = dx * 62, dz * 62
         m = T(x, z) @ yaw(-(45 + k * 90))
         cyl(lights, "darkmetal", 0.7, 34, 8, m)
         box(lights, "darkmetal", (6, 1, 4), m, (0, 0, 33))
@@ -467,15 +478,15 @@ def build_complex():
     # Fence round the complex (gaps for the south road and the crawlerway).
     fence = G("Fence")
     n = 64
-    radius = 245
+    radius = 335
     pts = []
     for k in range(n + 1):
         ang = 360 * k / n
         dx, dz = ground_dir(ang)
-        pts.append((ang, dx * radius, (dz * radius) - 60))
+        pts.append((ang, dx * radius, dz * radius))
     for (a0, x0, z0), (a1, x1, z1) in zip(pts, pts[1:]):
         mid = (a0 + a1) / 2
-        if abs(((mid + 180) % 360) - 180) < 8 or abs(mid - 180) < 8 or 260 < mid < 290:
+        if abs(((mid + 180) % 360) - 180) < 6 or abs(mid - 180) < 6:
             continue
         cyl(fence, "darkmetal", 0.4, 8, 6, T(x0, z0, height(x0, z0) - 0.5))
         for hh in (3, 7.5):
@@ -576,9 +587,9 @@ def build_stations():
     # Welcome arch over the south road.
     g = G("WelcomeArch")
     for px in (-14, 14):
-        box(g, "blue", (3, 3, 22), T(px, 168))
-    box(g, "white", (34, 4, 4), T(0, 168, 22))
-    box(g, "red", (34.4, 4.4, 1), T(0, 168, 26))
+        box(g, "blue", (3, 3, 22), T(px, 250))
+    box(g, "white", (34, 4, 4), T(0, 250, 22))
+    box(g, "red", (34.4, 4.4, 1), T(0, 250, 26))
 
 
 # ----------------------------------------------------------------------------------------------
@@ -586,7 +597,7 @@ def build_stations():
 # ----------------------------------------------------------------------------------------------
 def build_landmarks():
     g = G("VAB")
-    vx, vz = 0, -380
+    vx, vz = 0, -520
     box(g, "offwhite", (150, 110, 130), T(vx, vz))
     for k in range(-4, 5):
         if abs(k) <= 1:
@@ -611,7 +622,7 @@ def build_landmarks():
 
     # Crawler transporter on the crawlerway.
     g = G("Crawler")
-    cx, cz = 0, -255
+    cx, cz = 0, -390
     box(g, "metal", (34, 30, 5), T(cx, cz, 5))
     for px in (-13, 13):
         for pz in (-10, 10):
@@ -622,7 +633,7 @@ def build_landmarks():
 
     # Mission control with dishes.
     g = G("MissionControl")
-    mx, mz = 250, -70
+    mx, mz = 380, -120
     box(g, "offwhite", (70, 40, 20), T(mx, mz))
     box(g, "darkglass", (70.6, 40.6, 5), T(mx, mz, 8))
     box(g, "blue", (71, 41, 1.5), T(mx, mz, 20))
@@ -640,17 +651,17 @@ def build_landmarks():
     # Tank farm.
     g = G("TankFarm")
     for k, (dx, dz) in enumerate(((0, 0), (26, 0), (13, 22))):
-        tx, tz = 210 + dx, 150 + dz
+        tx, tz = 330 + dx, 250 + dz
         for lx in (-6, 6):
             for lz in (-6, 6):
                 box(g, "darkmetal", (1, 1, 8), T(tx + lx, tz + lz))
         sphere(g, "white" if k != 2 else "orange", 10, T(tx, tz, 16), rings=8, segs=14)
-    beam(g, "metal", P(210, 150, 3), P(236, 150, 3), 1.2)
-    beam(g, "metal", P(223, 150, 3), P(223, 172, 3), 1.2)
+    beam(g, "metal", P(330, 250, 3), P(356, 250, 3), 1.2)
+    beam(g, "metal", P(343, 250, 3), P(343, 272, 3), 1.2)
 
     # Water tower between the complex and the city.
     g = G("WaterTower")
-    wx, wz = -210, 190
+    wx, wz = -330, 300
     for lx, lz in ((-6, -6), (6, -6), (6, 6), (-6, 6)):
         beam(g, "darkmetal", P(wx + lx, wz + lz, 0), P(wx + lx * 0.6, wz + lz * 0.6, 34), 1.0)
     cyl(g, "blue", 11, 14, 16, T(wx, wz, 34))
@@ -659,7 +670,7 @@ def build_landmarks():
 
     # Lighthouse and pier on the coast.
     g = G("Lighthouse")
-    lx, lz = 540, -260
+    lx, lz = 760, -320
     cyl(g, "rock", 12, 4, 12, T(lx, lz, -6))
     for k in range(6):
         r0 = 8 - k * 0.5
@@ -669,9 +680,9 @@ def build_landmarks():
     cyl(g, "red", 5, 4, 12, T(lx, lz, 52), r_top=0)
     g = G("Pier")
     for k in range(10):
-        box(g, "wood", (8, 14, 1), T(500 + k * 13, 120, 1))
+        box(g, "wood", (8, 14, 1), T(705 + k * 13, 150, 1))
         for side in (-3.5, 3.5):
-            box(g, "trunk", (1, 1, 8), T(500 + k * 13, 120 + side, -7))
+            box(g, "trunk", (1, 1, 8), T(705 + k * 13, 150 + side, -7))
 
 
 # ----------------------------------------------------------------------------------------------
@@ -713,7 +724,7 @@ def build_city():
     for x in xs:
         for z in zs:
             streetlight(lights, x + 11, z + 11, 45)
-    center = Vector((-520, 120))
+    center = Vector((-750, 100))
     k = 0
     for bx in xs[:-1]:
         for bz in zs[:-1]:
@@ -765,34 +776,135 @@ def build_nature():
     rng = random.Random(11)
     placed = 0
     tries = 0
-    while placed < 650 and tries < 9000:
+    while placed < 1000 and tries < 15000:
         tries += 1
         x = rng.uniform(-MAP_HALF + 20, MAP_HALF - 20)
         z = rng.uniform(-MAP_HALF + 20, MAP_HALF - 20)
         h = height(x, z)
-        if h < -0.5 or h > 110:
+        if h < -0.5 or h > 120:
             continue
-        if math.hypot(x, z + 60) < 258 or abs(x) < 130 and -500 < z < -250:
+        if math.hypot(x, z) < 345 or abs(x) < 150 and -640 < z < -150:
             continue
         cx0, cx1, cz0, cz1 = CITY
         if cx0 - 20 < x < cx1 + 20 and cz0 - 20 < z < cz1 + 20:
             continue
-        if abs(z - 300) < 22 and -330 < x < 10 or abs(x + 300) < 22 and 50 < z < 520 or abs(x) < 22 and 100 < z < 320:
+        if abs(z - 440) < 26 and -570 < x < 340 or abs(x) < 70 and 150 < z < 460:
             continue
-        kind = "palm" if x > 380 else ("pine" if h > 30 or z < -450 else rng.choice(["round", "pine", "round"]))
+        if abs(x - RUNWAY_X) < 110 and -700 < z < 460 or -260 < x < -80 and 280 < z < 400 or 80 < x < 230 and 290 < z < 400:
+            continue
+        kind = "palm" if x > 600 else ("pine" if h > 30 or z < -620 else rng.choice(["round", "pine", "round"]))
         group = G(f"Trees_{int((x + MAP_HALF) // 400)}{int((z + MAP_HALF) // 400)}")
         random.seed(tries)
         tree(group, x, z, kind, rng.uniform(0.9, 1.5))
         placed += 1
     # A few rocks.
     rocks = G("Rocks")
-    for _ in range(60):
+    for _ in range(90):
         x = rng.uniform(-MAP_HALF, MAP_HALF)
         z = rng.uniform(-MAP_HALF, MAP_HALF)
         h = height(x, z)
-        if h < 2 or math.hypot(x, z + 60) < 300:
+        if h < 2 or math.hypot(x, z) < 380:
             continue
         sphere(rocks, "rock", rng.uniform(2, 6), T(x, z, h), rings=3, segs=6)
+
+
+
+def build_extras():
+    # Runway for returning shuttles, along the east side.
+    g = G("Runway")
+    rz0, rz1 = -670, 270
+    length = rz1 - rz0
+    mid = (rz0 + rz1) / 2
+    box(g, "asphalt", (64, length, 0.3), T(RUNWAY_X, mid))
+    for k in range(int(length // 40)):
+        box(g, "white", (1.2, 18, 0.36), T(RUNWAY_X, rz0 + 20 + k * 40))
+    for end in (rz0 + 14, rz1 - 14):
+        for k in range(8):
+            box(g, "white", (3, 20, 0.36), T(RUNWAY_X - 26 + k * 7.4, end))
+    for side in (-31, 31):
+        box(g, "white", (1, length, 0.34), T(RUNWAY_X + side, mid))
+    box(g, "concrete2", (90, 70, 0.28), T(RUNWAY_X - 30, 160))  # apron by the hangar
+    hangar = G("RunwayHangar")
+    m = T(RUNWAY_X - 75, 200)
+    box(hangar, "offwhite", (50, 40, 16), m)
+    box(hangar, "blue", (52, 42, 2), m, (0, 0, 16))
+    box(hangar, "darkmetal", (1, 30, 13), m, (25.2, 0, 0))
+    tower = G("ControlTower")
+    tm = T(RUNWAY_X - 90, -160)
+    cyl(tower, "offwhite", 5, 40, 10, tm)
+    cyl(tower, "darkglass", 9, 6, 10, tm, z0=40)
+    cyl(tower, "white", 10, 1.5, 10, tm, z0=46)
+    cyl(tower, "red", 0.4, 8, 6, tm, z0=47.5)
+    # A parked shuttle-style glider on the apron (our own design).
+    sh = G("Glider")
+    gm = T(RUNWAY_X - 30, 160, 0.3) @ yaw(90)
+    box(sh, "white", (6, 34, 6), gm, (0, 0, 2))
+    cyl(sh, "white", 3, 6, 10, gm @ Matrix.Translation((0, 17, 5)) @ Matrix.Rotation(math.radians(-90), 4, "X"), r_top=0.6)
+    sh.add([gm @ Vector(v) for v in ((-3, -14, 3), (3, -14, 3), (16, -14, 3), (3, 8, 3), (-3, 8, 3), (-16, -14, 3))],
+          [(0, 1, 3, 4), (1, 2, 3), (5, 0, 4)], ["white", "white", "white"])
+    box(sh, "black", (1, 8, 9), gm, (0, -13, 8))
+    box(sh, "black", (6.2, 34.2, 1.4), gm, (0, 0, 1.2))
+    for wx in (-2.5, 2.5):
+        box(sh, "darkmetal", (0.8, 0.8, 2), gm, (wx, -6, 0))
+
+    # Visitor center with a glass front, west of the south road.
+    vc = G("VisitorCenter")
+    vm = frame(-170, 340, 1, 0)
+    box(vc, "offwhite", (70, 40, 16), vm)
+    box(vc, "darkglass", (60, 0.6, 11), vm, (0, 20.1, 1))
+    box(vc, "cyan", (72, 42, 1.5), vm, (0, 0, 16))
+    box(vc, "concrete2", (40, 14, 0.4), vm, (0, 27, 0))
+    sphere(vc, "skyblue", 9, vm @ Matrix.Translation((0, -4, 17.5)), rings=6, segs=12, top_only=True)
+    for k in range(4):
+        box(vc, "lamp", (1, 1, 4), vm, (-30 + k * 20, 33, 0))
+
+    # Rocket garden: display rockets along the south road.
+    garden = G("RocketGarden")
+    styles = [("white", "red", "blue", 2.2), ("orange", "white", "black", 1.8), ("white", "blue", "red", 2.6),
+              ("yellow", "red", "white", 1.6), ("skyblue", "white", "navy", 2.0), ("white", "green", "orange", 2.3)]
+    spots = [(-40, 290), (40, 290), (-40, 345), (40, 345), (-40, 400), (40, 400)]
+    for (x, z), (main, trim, stripe, sc) in zip(spots, styles):
+        cyl(garden, "concretedark", 5, 1.2, 12, T(x, z))
+        rocket(garden, T(x, z, 1.2), sc, main, trim, stripe)
+    # Flags along the road.
+    for k in range(8):
+        for side in (-17, 17):
+            z = 250 + k * 25
+            cyl(garden, "metal", 0.25, 12, 6, T(side, z))
+            box(garden, ["red", "blue", "yellow", "green", "orange", "cyan"][k % 6], (0.2, 4, 2.6), T(side, z + 2, 9))
+
+    # Parking lot east of the south road, with cars.
+    lot = G("ParkingLot")
+    box(lot, "asphalt", (120, 80, 0.26), T(155, 345))
+    for k in range(11):
+        box(lot, "white", (0.5, 12, 0.3), T(100 + k * 11, 322))
+        box(lot, "white", (0.5, 12, 0.3), T(100 + k * 11, 368))
+    rng = random.Random(5)
+    cars = G("Cars_Lot")
+    for k in range(10):
+        if rng.random() < 0.75:
+            car(cars, 105.5 + k * 11, 322, 0, rng.choice(["red", "blue", "white", "black", "yellow", "skyblue"]))
+        if rng.random() < 0.6:
+            car(cars, 105.5 + k * 11, 368, 180, rng.choice(["red", "blue", "white", "black", "green", "orange"]))
+    lights = G("Lot_Lights")
+    for x in (100, 155, 210):
+        for z in (310, 380):
+            streetlight(lights, x, z, 90)
+
+    # Benches and lamps around the spawn plaza.
+    plaza = G("PlazaProps")
+    sx, sz = SPAWN
+    for side in (-1, 1):
+        for k in range(3):
+            bm = T(sx + side * 40, sz - 18 + k * 18) @ yaw(90 * side)
+            box(plaza, "wood", (6, 1.6, 0.4), bm, (0, 0, 1.6))
+            box(plaza, "wood", (6, 0.3, 1.6), bm, (0, 0.8, 2))
+            box(plaza, "darkmetal", (0.4, 1.6, 1.6), bm, (-2.6, 0, 0))
+            box(plaza, "darkmetal", (0.4, 1.6, 1.6), bm, (2.6, 0, 0))
+        streetlight(plaza, sx + side * 46, sz + 26, 0)
+        streetlight(plaza, sx + side * 46, sz - 26, 180)
+    for k in range(6):
+        tree(G("Trees_Plaza"), sx - 50 + k * 20, sz + 34, "round", 1.0, 0.3)
 
 
 def build_markers():
@@ -849,7 +961,8 @@ def make_objects(mat):
                 uv.data[li].uv = (u, v)
         bm = bmesh.new()
         bm.from_mesh(me)
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        if not g.keep_winding:
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         bm.to_mesh(me)
         bm.free()
         for poly in me.polygons:
@@ -914,6 +1027,7 @@ def main():
     build_stations()
     build_landmarks()
     build_city()
+    build_extras()
     build_nature()
     build_markers()
 

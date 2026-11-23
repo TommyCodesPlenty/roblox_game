@@ -24,7 +24,16 @@ local NO_COLLIDE = {
 	Floodlights = false,
 }
 
-local PRECISE_PREFIXES = { "Terrain_", "Complex_Ground", "City_Block", "Roads", "City_Roads", "LaunchMount" }
+local PRECISE_PREFIXES = {
+	"Terrain_",
+	"Complex_Ground",
+	"City_Block",
+	"Roads",
+	"City_Roads",
+	"LaunchMount",
+	"Runway",
+	"ParkingLot",
+}
 
 local function startsWithAny(name: string, prefixes: { string }): boolean
 	for _, prefix in prefixes do
@@ -104,5 +113,27 @@ return function()
 			end
 		end
 	end
+	-- The sea east of the coast (x > ~650). Made of Parts because one mesh that big passes the
+	-- 2048-stud MeshPart limit.
+	for _, old in art:GetChildren() do
+		if old.Name == "OceanPart" then
+			old:Destroy()
+		end
+	end
+	for _, z in { -1000, 1000 } do
+		local sea = Instance.new("Part")
+		sea.Name = "OceanPart"
+		sea.Anchored = true
+		sea.CanCollide = false
+		sea.CanQuery = false
+		sea.CastShadow = false
+		sea.Material = Enum.Material.SmoothPlastic
+		sea.Color = Color3.fromRGB(40, 110, 200)
+		sea.Transparency = 0.15
+		sea.Size = Vector3.new(1400, 1, 2000)
+		sea.Position = Vector3.new(1340, -4.5, z)
+		sea.Parent = art
+	end
+
 	print(`[SetupLobbyArt] done: {count} parts in Workspace.LobbyArt. Save the place now.`)
 end

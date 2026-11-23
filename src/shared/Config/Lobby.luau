@@ -12,13 +12,13 @@ return table.freeze({
 
 	-- One launch pad per player (servers should be set to 8 players). Matches Blender.
 	PadCount = 8,
-	PadRingRadius = 72,
+	PadRingRadius = 110,
 	PadRadius = 9,
 	PadAngleOffset = 22.5,
 	PadTopY = 1.05,
 
 	-- Station buildings sit on this ring and face the middle. Matches Blender.
-	StationRingRadius = 150,
+	StationRingRadius = 230,
 	StationCounterInset = 24, -- the counter (where the prompt is) is this far in from the building centre
 	Stations = table.freeze({
 		table.freeze({
@@ -52,15 +52,15 @@ return table.freeze({
 	}),
 
 	-- Spawn plaza and the two sign frames beside it (screens face +Z, towards the spawn). Matches Blender.
-	Spawn = Vector3.new(0, 0.7, 128),
-	HowToPlaySign = Vector3.new(-46, 0, 100),
-	LeaderboardSign = Vector3.new(46, 0, 100),
+	Spawn = Vector3.new(0, 0.7, 200),
+	HowToPlaySign = Vector3.new(-62, 0, 170),
+	LeaderboardSign = Vector3.new(62, 0, 170),
 
 	-- The first layer barrier hangs high above the complex so the next goal is always visible.
 	Barrier = table.freeze({
 		Name = "FOG WALL",
 		Height = 520,
-		Radius = 320,
+		Radius = 450,
 		Thickness = 8,
 		Color = Color3.fromRGB(225, 230, 240),
 	}),
