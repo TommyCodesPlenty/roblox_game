@@ -1050,4 +1050,5 @@ def main():
         setup_render(out_dir)
 
 
-main()
+if __name__ == "__main__":
+    main()

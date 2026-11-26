@@ -40,6 +40,9 @@
       "$className": "ServerStorage",
       "SetupLobbyArt": {
         "$path": "src/studio/SetupLobbyArt.luau"
+      },
+      "SetupFlightAssets": {
+        "$path": "src/studio/SetupFlightAssets.luau"
       }
     }
   }

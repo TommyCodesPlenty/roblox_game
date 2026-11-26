@@ -144,9 +144,25 @@ The game lives in a Roblox **Group**, so access comes from group roles, not pers
 | PadService | Gives each player their own pad, puts them next to it on spawn, handles the Launch and station prompts |
 | ShowcaseService | Launches the giant rocket in the middle every 150 s with a countdown board and T-10 toasts |
 
+| DataService | Loads and saves each player's progress (session-locked), autosaves, sends changes to the client |
+| FlightService | Starts flights (sends a seed), checks the finished run by replaying it, pays out; runs auto-launch |
+| BarrierService | One shared HP pool per barrier per server; breaking it moves everyone whose next barrier it was |
+| UpgradeService | Buys upgrades (Cash, Stardust and Core trees) and handles rebirth |
+| RelicService | Museum scans, relic rolls and announcements |
+| ExtrasService | Gamepasses, offline and online income, daily streak, codes, sky events, global leaderboard |
+
 | Client controller | Does |
 |---|---|
 | LobbyUI | Shows short server messages as a toast at the top of the screen |
+| DataClient | Local copy of the player's data and stats |
+| HUD | Wallet, layer and barrier bar, launch and auto buttons, banners, results card |
+| Menus | Workshop, Museum, Reactor (rebirth) and Store screens |
+| FlightController | The 3D side-on flight run: your avatar riding the rocket, hazards, pickups, boss barriers |
+| PadVisuals | The pad rocket in the lobby lifts off and lands when a player flies |
+
+### How a run works
+
+The server sends only a random seed. `Shared/Game/Flight.luau` turns the seed into the same run on both sides, the client plays it and reports which objects it touched, and the server replays it with `Flight.Simulate` to decide the pay-out. `lune run tools/test-flight` checks that client and server always agree, and `lune run tools/sim-economy [hours] [players]` simulates a player to check the pacing (about 1 h to the first rebirth, about 17 h to break the last Earth barrier solo).
 
 ### The lobby art (Blender)
 
@@ -168,6 +184,22 @@ Getting it into the place (once per new version of the art):
 3. Save the place.
 
 The gameplay layer (`Workspace.Lobby`) is already in the place file. If you change pad or station positions, change them in both `Config/Lobby.luau` and the top of `build_lobby.py`.
+
+### The flight models (Blender)
+
+`tools/blender/build_flight.py` makes the 5 rocket tiers, pickups, 18 hazards, 8 barrier bosses, a cloud and the landing parachute in one `FlightAssets.glb`.
+
+```powershell
+blender -b -P tools/blender/build_flight.py -- out --render
+```
+
+1. In Studio: **File → Import 3D**, pick `FlightAssets.glb`, click **Import**.
+2. In the Command Bar run:
+   ```lua
+   require(game.ServerStorage.SetupFlightAssets)()
+   ```
+   It fixes the rotation with the marker cubes and moves every model into `ReplicatedStorage.FlightAssets`. Without that folder the run still works, with plain blocks.
+3. Save the place.
 
 ### Building the place file
 
