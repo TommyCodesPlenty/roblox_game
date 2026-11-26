@@ -12,11 +12,11 @@ return {
 	TopY = 64, -- slots appear this far above the rocket
 
 	Rockets = {
-		{ Asset = "Rocket_1", Size = 12 },
-		{ Asset = "Rocket_2", Size = 14 },
-		{ Asset = "Rocket_3", Size = 16 },
-		{ Asset = "Rocket_4", Size = 17 },
-		{ Asset = "Rocket_5", Size = 18 },
+		{ Asset = "Rocket_1", Size = 16 },
+		{ Asset = "Rocket_2", Size = 18 },
+		{ Asset = "Rocket_3", Size = 20 },
+		{ Asset = "Rocket_4", Size = 22 },
+		{ Asset = "Rocket_5", Size = 24 },
 	},
 
 	Pickups = {

@@ -37,8 +37,8 @@ local FlightController = {}
 
 local player = Players.LocalPlayer
 local ORIGIN = Vector3.new(0, 3000, 2600) -- far above the sea, out of sight of the lobby
-local CAM_DIST = 82
-local CAM_Y = 20
+local CAM_DIST = 52
+local CAM_Y = 14
 local LANE = Look.LaneWidth
 local TOP_Y = Look.TopY
 local BOTTOM_Y = -34
@@ -208,7 +208,7 @@ local function addRider(rocket: Model, body: BasePart, height: number): Model?
 		end
 	end
 	-- Hold on to the front of the rocket, facing the camera, a bit above the middle.
-	local radius = height * 0.15
+	local radius = math.max(body.Size.X, body.Size.Z) * 0.5
 	rider.Parent = rocket
 	rider:PivotTo(
 		CFrame.new(body.Position + Vector3.new(0, height * 0.08, radius + 0.6)) * CFrame.Angles(0, math.pi, 0)
