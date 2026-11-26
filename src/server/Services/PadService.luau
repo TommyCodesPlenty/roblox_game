@@ -4,9 +4,8 @@
 	  - On join: claims the first free pad, lights its ring and shows "<name>'s rocket" above it.
 	  - On spawn: puts the player next to their pad, facing the rocket.
 	  - On leave: frees the pad again.
-	  - Launch prompt: only the owner can launch. Flights come in the next step, so for now it
-	    just tells the player that.
-	  - Station prompts (Workshop, Relic Museum, Core Reactor, Store): show a "coming soon" note.
+	  - Launch prompt: only the owner can launch; it starts the flight (FlightService).
+	  - Station prompts (Workshop, Relic Museum, Core Reactor, Store): open that menu on the client.
 
 	Other systems can read which pad a player has with player:GetAttribute("PadIndex").
 ]]
@@ -17,6 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local FlightService = require(script.Parent.FlightService)
 
 local PadService = {}
 
@@ -31,6 +31,7 @@ type PadInfo = {
 local pads: { PadInfo } = {}
 local padByPlayer: { [Player]: PadInfo } = {}
 local notifyRemote: RemoteEvent
+local openMenuRemote: RemoteEvent
 
 local function notify(player: Player, text: string)
 	notifyRemote:FireClient(player, text)
@@ -108,8 +109,7 @@ local function onLaunchPrompt(info: PadInfo, player: Player)
 		notify(player, `This pad belongs to {ownerName}. Yours has the blue ring.`)
 		return
 	end
-	-- The flight (the 2D minigame) plugs in here next.
-	notify(player, "3, 2, 1... flights arrive in the next update!")
+	FlightService.RequestLaunch(player)
 end
 
 local function registerPad(pad: Instance)
@@ -140,14 +140,13 @@ local function registerStation(prompt: Instance)
 		return
 	end
 	prompt.Triggered:Connect(function(player)
-		local title = prompt:GetAttribute("StationTitle") or prompt.ObjectText
-		-- Each station's screen plugs in here later (StationId says which one).
-		notify(player, `{title} opens soon!`)
+		openMenuRemote:FireClient(player, prompt:GetAttribute("StationId"))
 	end)
 end
 
 function PadService.Init()
 	notifyRemote = Remotes.Event("Notify")
+	openMenuRemote = Remotes.Event("OpenMenu")
 end
 
 function PadService.Start()

@@ -10,7 +10,6 @@
 ]]
 
 local fs = require("@lune/fs")
-local luau = require("@lune/luau")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox") :: any
 
@@ -33,40 +32,19 @@ function Random.new(seed: number)
 	return rng
 end
 
-local env: { [string]: any } = {}
-
-local function loadModule(path: string, scriptRequire: (any) -> any): any
-	env.require = scriptRequire
-	local chunk = luau.load(fs.readFile(path), { debugName = path, environment = env })
-	return chunk()
-end
-
--- Shared.Config requires its child modules through `script.<Name>`.
-local configScript = setmetatable({}, {
-	__index = function(_, name)
-		return name
-	end,
-})
-
+local loader = require("./lib/loader")
+local globals: { [string]: any } = {}
 for key, value in roblox do
-	env[key] = value
+	globals[key] = value
 end
-env.game = game
-env.workspace = game:GetService("Workspace")
-env.Random = Random
-env.print = print
-env.warn = print
-env.script = configScript
+globals.game = game
+globals.workspace = game:GetService("Workspace")
+globals.Random = Random
+globals.print = print
+globals.warn = print
+loader.setGlobals(globals)
 
-local lobbyConfig = loadModule("src/shared/Config/Lobby.luau", function() end)
-local config = loadModule("src/shared/Config/init.luau", function(name)
-	assert(name == "Lobby", `bake-lobby does not know config module {name}; add it here`)
-	return lobbyConfig
-end)
-
-local builder = loadModule("src/server/Services/LobbyBuilder.luau", function()
-	return config
-end)
+local builder = loader.require("src/server/Services/LobbyBuilder.luau")
 builder.Init()
 
 fs.writeFile(placePath, roblox.serializePlace(game))

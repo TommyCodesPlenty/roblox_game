@@ -15,9 +15,23 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local EVENTS = {
 	"Notify", -- server -> client: short message shown as a toast (LobbyUI)
+	"Data", -- server -> client: the player's whole save + context, after every change
+	"Barriers", -- server -> all: { [layer] = hp share 0..1 } of this server's barriers
+	"Banner", -- server -> client: big centre text (new layer, rebirth, server events)
+	"AutoResult", -- server -> client: an auto-launch flight's payout
+	"Popup", -- server -> client: a reward window (daily streak, offline earnings)
+	"PadFlight", -- server -> all: a pad's rocket lifts off / lands (pad index, flying)
+	"StartLaunch", -- server -> client: the player used their pad's Launch prompt
+	"OpenMenu", -- server -> client: the player used a station prompt (menu name)
 }
 local FUNCTIONS = {
-	-- "BuyUpgrade", "Rebirth", (added when those systems are built)
+	"Launch", -- client -> server: start a flight; returns the run setup
+	"FinishRun", -- client -> server: the slot ids the rocket touched; returns the payout
+	"BuyUpgrade", -- (upgrade id, amount) -> ok, message
+	"Scan", -- (layer) -> relic result
+	"Rebirth", -- () -> ok, message
+	"RedeemCode", -- (code) -> ok, message
+	"SetAutoLaunch", -- (on) -> ok, message
 }
 
 local FOLDER_NAME = "Remotes"
