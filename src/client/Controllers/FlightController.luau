@@ -642,11 +642,10 @@ local function step(f: Flight, dt: number)
 		end
 
 		-- Chase camera: behind (on the heading's far side) and a bit above, looking ahead.
-		local blend = math.clamp((flightT - 0.6) / 1.2, 0, 1)
+		local blend = math.clamp(flightT / 1.5, 0, 1)
 		local chasePos = f.Pos - heading * CAM_BACK + Vector3.new(0, CAM_UP, 0) - nose * 10
 		local chaseLook = f.Pos + nose * 25
-		local padCam = camera.CFrame.Position
-		local camPos = padCam:Lerp(chasePos, if blend >= 1 then math.min(1, dt * 6) else blend * 0.2)
+		local camPos = camera.CFrame.Position:Lerp(chasePos, math.min(1, dt * (2.5 + 5 * blend)))
 		camera.CFrame = CFrame.lookAt(camPos, chaseLook)
 		local targetFov = 70 + (if boosting then 14 else 0) + math.clamp(speed / Sky.MaxSpeed, 0, 1) * 10
 		camera.FieldOfView += (targetFov - camera.FieldOfView) * math.min(1, dt * 3)

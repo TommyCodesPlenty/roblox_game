@@ -73,6 +73,14 @@ function IslandService.DeployParachute(player: Player)
 	if not character or not root or not humanoid or hasParachute(character) then
 		return
 	end
+	-- Stand the player upright first (they may come off a tilted rocket).
+	local look = root.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude < 0.1 then
+		flat = Vector3.new(0, 0, -1)
+	end
+	root.CFrame = CFrame.lookAt(root.Position, root.Position + flat)
+	root.AssemblyAngularVelocity = Vector3.zero
 	local rig = Instance.new("Folder")
 	rig.Name = "ParachuteRig"
 	rig.Parent = character
