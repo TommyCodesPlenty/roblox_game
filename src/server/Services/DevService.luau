@@ -8,6 +8,7 @@
 		/lvl Engine 30       set an upgrade level (any id from Config/Upgrades)
 		/layer 3             set your highest unlocked layer
 		/rich                Engine 40, Fuel 40, Hull 20, Magnet 10, Stabilisers 10
+		/tp CottonCastle     drop onto an island (part of its id or name, see Config/SkyMap.json)
 ]]
 
 local Players = game:GetService("Players")
@@ -15,6 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Sky = require(ReplicatedStorage.Shared.Game.Sky)
 local DataService = require(script.Parent.DataService)
 
 local DevService = {}
@@ -52,6 +54,18 @@ local function run(player: Player, message: string)
 		data.Up.Hull = 20
 		data.Up.Magnet = 10
 		data.Up.Stabilisers = 10
+	elseif command == "/tp" and words[2] then
+		local want = string.lower(words[2])
+		for _, island in Sky.Islands do
+			local id, name = string.lower(island.Id), string.lower((string.gsub(island.Name, "%W", "")))
+			if string.find(id, want, 1, true) or string.find(name, want, 1, true) then
+				local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if root then
+					root.CFrame = CFrame.new(island.X - island.Radius * 0.2, island.Y + 6, island.Z)
+				end
+				break
+			end
+		end
 	else
 		return
 	end

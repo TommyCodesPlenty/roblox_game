@@ -177,6 +177,27 @@ local function updateLighting()
 	end
 end
 
+-- Chests --------------------------------------------------------------------------------------
+
+local CHEST_SECONDS = 15 * 60 -- same as IslandService
+
+-- Hides the Open prompt on chests you already emptied, until they refill.
+local function updateChests(data)
+	local islands = Workspace:FindFirstChild("SkyIslands")
+	if not islands or not data or not data.Chests then
+		return
+	end
+	local now = Workspace:GetServerTimeNow()
+	for _, island in Sky.Islands do
+		local chest = islands:FindFirstChild(`Chest_{island.Id}`)
+		local prompt = chest and chest:FindFirstChildWhichIsA("ProximityPrompt")
+		if prompt then
+			local last = data.Chests[island.Id] or 0
+			prompt.Enabled = now - last >= CHEST_SECONDS
+		end
+	end
+end
+
 -- Public --------------------------------------------------------------------------------------
 
 function SkyWorld.Init()
@@ -188,8 +209,17 @@ end
 function SkyWorld.Start()
 	saveLighting()
 	addClouds()
+	local latest = nil
 	DataClient.OnChange(function(data)
+		latest = data
 		placeBarrier(data)
+		updateChests(data)
+	end)
+	task.spawn(function()
+		while true do
+			task.wait(5)
+			updateChests(latest)
+		end
 	end)
 	local spin = 0
 	RunService.RenderStepped:Connect(function(dt)
