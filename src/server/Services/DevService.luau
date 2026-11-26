@@ -1,7 +1,8 @@
 --[[
 	DevService: test commands for Studio play-tests only. Does nothing in live servers.
 
-	Type in chat while play-testing in Studio:
+	Type in chat while play-testing in Studio (! or /), or from the command bar in the Server view:
+		game.ServerStorage.DevCommand:Invoke("/cash 5000")
 		/cash 50000          add Cash
 		/dust 500            add Stardust
 		/lvl Engine 30       set an upgrade level (any id from Config/Upgrades)
@@ -28,11 +29,12 @@ end
 
 local function run(player: Player, message: string)
 	local data = DataService.Get(player)
-	if not data or string.sub(message, 1, 1) ~= "/" then
+	local first = string.sub(message, 1, 1)
+	if not data or (first ~= "/" and first ~= "!") then
 		return
 	end
 	local words = string.split(message, " ")
-	local command = string.lower(words[1])
+	local command = "/" .. string.lower(string.sub(words[1], 2))
 	if command == "/cash" then
 		data.Cash += tonumber(words[2]) or 10000
 	elseif command == "/dust" then
@@ -70,11 +72,16 @@ function DevService.Start()
 	for _, player in Players:GetPlayers() do
 		hook(player)
 	end
-	_G.Dev = function(message: string)
+	-- From the command bar (Server view): game.ServerStorage.DevCommand:Invoke("/cash 5000")
+	local bindable = Instance.new("BindableFunction")
+	bindable.Name = "DevCommand"
+	bindable.OnInvoke = function(message: string)
 		for _, player in Players:GetPlayers() do
 			run(player, message)
 		end
+		return true
 	end
+	bindable.Parent = game:GetService("ServerStorage")
 end
 
 return DevService
