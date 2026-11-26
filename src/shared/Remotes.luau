@@ -23,10 +23,13 @@ local EVENTS = {
 	"PadFlight", -- server -> all: a pad's rocket lifts off / lands (pad index, flying)
 	"StartLaunch", -- server -> client: the player used their pad's Launch prompt
 	"OpenMenu", -- server -> client: the player used a station prompt (menu name)
+	"FlightState", -- server -> client: fuel, totals, new barrier, and the end of a flight
+	"FlightAction", -- client -> server: ("Eject") / ("Claim", pickup id) / ("Hit", hazard id)
+	"Island", -- server -> client: discovered an island / opened a chest (reward info)
 }
 local FUNCTIONS = {
-	"Launch", -- client -> server: start a flight; returns the run setup
-	"FinishRun", -- client -> server: the slot ids the rocket touched; returns the payout
+	"Launch", -- client -> server: start a flight from your pad; returns the flight setup
+	"GoHome", -- () -> ok: back to your pad (when not flying)
 	"BuyUpgrade", -- (upgrade id, amount) -> ok, message
 	"Scan", -- (layer) -> relic result
 	"Rebirth", -- () -> ok, message

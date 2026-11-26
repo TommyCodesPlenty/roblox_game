@@ -44,6 +44,8 @@ function Progress.NewData()
 		AutoLaunch = false,
 		Completed = false, -- broke the Meteor King
 		PlaySeconds = 0,
+		Islands = {}, -- [island id] = true once landed on
+		Chests = {}, -- [island id] = unix time the chest was last opened
 	}
 end
 

@@ -43,6 +43,9 @@
       },
       "SetupFlightAssets": {
         "$path": "src/studio/SetupFlightAssets.luau"
+      },
+      "SetupSkyArt": {
+        "$path": "src/studio/SetupSkyArt.luau"
       }
     }
   }

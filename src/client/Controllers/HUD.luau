@@ -458,6 +458,12 @@ local function build()
 	Kit.Button(menus, "STORE", C.Gold, function()
 		Menus.Open("Shop")
 	end, { Size = UDim2.fromOffset(130, 48), LayoutOrder = 4 })
+	Kit.Button(menus, "HOME", C.Accent, function()
+		local ok, message = Remotes.Function("GoHome"):InvokeServer()
+		if not ok and message then
+			HUD.Banner({ Title = message, Color = C.Red })
+		end
+	end, { Size = UDim2.fromOffset(130, 48), LayoutOrder = 5 })
 
 	-- Launch and auto (bottom right)
 	launchButton = Kit.Button(gui, "LAUNCH!", C.Red, function()

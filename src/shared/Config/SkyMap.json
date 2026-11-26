@@ -1,0 +1,423 @@
+{
+ "MapRadius": 1000,
+ "Bands": [
+  [
+   0,
+   600
+  ],
+  [
+   600,
+   1300
+  ],
+  [
+   1300,
+   2100
+  ],
+  [
+   2100,
+   3000
+  ],
+  [
+   3000,
+   4000
+  ],
+  [
+   4000,
+   5100
+  ],
+  [
+   5100,
+   6300
+  ],
+  [
+   6300,
+   7600
+  ]
+ ],
+ "Islands": [
+  {
+   "Id": "L1_BalloonMeadow",
+   "Name": "Balloon Meadow",
+   "Layer": 1,
+   "Theme": "meadow",
+   "X": 250,
+   "Y": 260,
+   "Z": -300,
+   "Radius": 62,
+   "Secret": false,
+   "Seed": 100
+  },
+  {
+   "Id": "L1_PicnicRock",
+   "Name": "Picnic Rock",
+   "Layer": 1,
+   "Theme": "meadow",
+   "X": -380,
+   "Y": 340,
+   "Z": 120,
+   "Radius": 51,
+   "Secret": false,
+   "Seed": 101
+  },
+  {
+   "Id": "L1_WindmillHill",
+   "Name": "Windmill Hill",
+   "Layer": 1,
+   "Theme": "meadow",
+   "X": 140,
+   "Y": 470,
+   "Z": 430,
+   "Radius": 68,
+   "Secret": false,
+   "Seed": 102
+  },
+  {
+   "Id": "L1_HiddenNest",
+   "Name": "Hidden Nest",
+   "Layer": 1,
+   "Theme": "meadow",
+   "X": -680,
+   "Y": 540,
+   "Z": -620,
+   "Radius": 35,
+   "Secret": true,
+   "Seed": 103
+  },
+  {
+   "Id": "L2_CottonCastle",
+   "Name": "Cotton Castle",
+   "Layer": 2,
+   "Theme": "cloud",
+   "X": -220,
+   "Y": 820,
+   "Z": -360,
+   "Radius": 74,
+   "Secret": false,
+   "Seed": 104
+  },
+  {
+   "Id": "L2_RainbowSteps",
+   "Name": "Rainbow Steps",
+   "Layer": 2,
+   "Theme": "cloud",
+   "X": 420,
+   "Y": 990,
+   "Z": 200,
+   "Radius": 57,
+   "Secret": false,
+   "Seed": 105
+  },
+  {
+   "Id": "L2_SleepyPuff",
+   "Name": "Sleepy Puff",
+   "Layer": 2,
+   "Theme": "cloud",
+   "X": -460,
+   "Y": 1160,
+   "Z": 460,
+   "Radius": 65,
+   "Secret": false,
+   "Seed": 106
+  },
+  {
+   "Id": "L2_WhaleSBelly",
+   "Name": "Whale's Belly",
+   "Layer": 2,
+   "Theme": "cloud",
+   "X": 720,
+   "Y": 760,
+   "Z": -660,
+   "Radius": 38,
+   "Secret": true,
+   "Seed": 107
+  },
+  {
+   "Id": "L3_KiteCliffs",
+   "Name": "Kite Cliffs",
+   "Layer": 3,
+   "Theme": "wind",
+   "X": 300,
+   "Y": 1480,
+   "Z": -420,
+   "Radius": 68,
+   "Secret": false,
+   "Seed": 108
+  },
+  {
+   "Id": "L3_GaleTemple",
+   "Name": "Gale Temple",
+   "Layer": 3,
+   "Theme": "wind",
+   "X": -360,
+   "Y": 1720,
+   "Z": -160,
+   "Radius": 62,
+   "Secret": false,
+   "Seed": 109
+  },
+  {
+   "Id": "L3_JetWreck",
+   "Name": "Jet Wreck",
+   "Layer": 3,
+   "Theme": "wind",
+   "X": 120,
+   "Y": 1940,
+   "Z": 520,
+   "Radius": 59,
+   "Secret": false,
+   "Seed": 110
+  },
+  {
+   "Id": "L3_LostHangar",
+   "Name": "Lost Hangar",
+   "Layer": 3,
+   "Theme": "wind",
+   "X": -780,
+   "Y": 1440,
+   "Z": 660,
+   "Radius": 40,
+   "Secret": true,
+   "Seed": 111
+  },
+  {
+   "Id": "L4_ThunderRock",
+   "Name": "Thunder Rock",
+   "Layer": 4,
+   "Theme": "storm",
+   "X": -300,
+   "Y": 2300,
+   "Z": 360,
+   "Radius": 70,
+   "Secret": false,
+   "Seed": 112
+  },
+  {
+   "Id": "L4_RodSpire",
+   "Name": "Rod Spire",
+   "Layer": 4,
+   "Theme": "storm",
+   "X": 420,
+   "Y": 2580,
+   "Z": -260,
+   "Radius": 54,
+   "Secret": false,
+   "Seed": 113
+  },
+  {
+   "Id": "L4_HailPeak",
+   "Name": "Hail Peak",
+   "Layer": 4,
+   "Theme": "storm",
+   "X": -120,
+   "Y": 2840,
+   "Z": -520,
+   "Radius": 65,
+   "Secret": false,
+   "Seed": 114
+  },
+  {
+   "Id": "L4_EyeOfTheStorm",
+   "Name": "Eye of the Storm",
+   "Layer": 4,
+   "Theme": "storm",
+   "X": 0,
+   "Y": 2660,
+   "Z": 0,
+   "Radius": 35,
+   "Secret": true,
+   "Seed": 115
+  },
+  {
+   "Id": "L5_CrystalGarden",
+   "Name": "Crystal Garden",
+   "Layer": 5,
+   "Theme": "aurora",
+   "X": 360,
+   "Y": 3200,
+   "Z": 300,
+   "Radius": 68,
+   "Secret": false,
+   "Seed": 116
+  },
+  {
+   "Id": "L5_AuroraArch",
+   "Name": "Aurora Arch",
+   "Layer": 5,
+   "Theme": "aurora",
+   "X": -420,
+   "Y": 3480,
+   "Z": -220,
+   "Radius": 62,
+   "Secret": false,
+   "Seed": 117
+  },
+  {
+   "Id": "L5_GlowPond",
+   "Name": "Glow Pond",
+   "Layer": 5,
+   "Theme": "aurora",
+   "X": 160,
+   "Y": 3800,
+   "Z": -460,
+   "Radius": 59,
+   "Secret": false,
+   "Seed": 118
+  },
+  {
+   "Id": "L5_PrismGrotto",
+   "Name": "Prism Grotto",
+   "Layer": 5,
+   "Theme": "aurora",
+   "X": -820,
+   "Y": 3880,
+   "Z": 720,
+   "Radius": 38,
+   "Secret": true,
+   "Seed": 119
+  },
+  {
+   "Id": "L6_ProbeDock",
+   "Name": "Probe Dock",
+   "Layer": 6,
+   "Theme": "edge",
+   "X": -260,
+   "Y": 4300,
+   "Z": -360,
+   "Radius": 65,
+   "Secret": false,
+   "Seed": 120
+  },
+  {
+   "Id": "L6_DishField",
+   "Name": "Dish Field",
+   "Layer": 6,
+   "Theme": "edge",
+   "X": 460,
+   "Y": 4600,
+   "Z": 160,
+   "Radius": 70,
+   "Secret": false,
+   "Seed": 121
+  },
+  {
+   "Id": "L6_LastBreath",
+   "Name": "Last Breath",
+   "Layer": 6,
+   "Theme": "edge",
+   "X": -320,
+   "Y": 4940,
+   "Z": 460,
+   "Radius": 57,
+   "Secret": false,
+   "Seed": 122
+  },
+  {
+   "Id": "L6_GhostSatellite",
+   "Name": "Ghost Satellite",
+   "Layer": 6,
+   "Theme": "edge",
+   "X": 860,
+   "Y": 4160,
+   "Z": -820,
+   "Radius": 38,
+   "Secret": true,
+   "Seed": 123
+  },
+  {
+   "Id": "L7_JunkStation",
+   "Name": "Junk Station",
+   "Layer": 7,
+   "Theme": "orbit",
+   "X": 320,
+   "Y": 5400,
+   "Z": -320,
+   "Radius": 70,
+   "Secret": false,
+   "Seed": 124
+  },
+  {
+   "Id": "L7_PanelReef",
+   "Name": "Panel Reef",
+   "Layer": 7,
+   "Theme": "orbit",
+   "X": -420,
+   "Y": 5800,
+   "Z": 260,
+   "Radius": 62,
+   "Secret": false,
+   "Seed": 125
+  },
+  {
+   "Id": "L7_WrenchRock",
+   "Name": "Wrench Rock",
+   "Layer": 7,
+   "Theme": "orbit",
+   "X": 120,
+   "Y": 6140,
+   "Z": 520,
+   "Radius": 57,
+   "Secret": false,
+   "Seed": 126
+  },
+  {
+   "Id": "L7_CaptainSPod",
+   "Name": "Captain's Pod",
+   "Layer": 7,
+   "Theme": "orbit",
+   "X": -860,
+   "Y": 6200,
+   "Z": -760,
+   "Radius": 35,
+   "Secret": true,
+   "Seed": 127
+  },
+  {
+   "Id": "L8_MeteorDen",
+   "Name": "Meteor Den",
+   "Layer": 8,
+   "Theme": "meteor",
+   "X": -320,
+   "Y": 6600,
+   "Z": -320,
+   "Radius": 70,
+   "Secret": false,
+   "Seed": 128
+  },
+  {
+   "Id": "L8_CometTail",
+   "Name": "Comet Tail",
+   "Layer": 8,
+   "Theme": "meteor",
+   "X": 420,
+   "Y": 7000,
+   "Z": 320,
+   "Radius": 62,
+   "Secret": false,
+   "Seed": 129
+  },
+  {
+   "Id": "L8_StarThrone",
+   "Name": "Star Throne",
+   "Layer": 8,
+   "Theme": "meteor",
+   "X": 0,
+   "Y": 7420,
+   "Z": -120,
+   "Radius": 68,
+   "Secret": false,
+   "Seed": 130
+  },
+  {
+   "Id": "L8_StarForge",
+   "Name": "Star Forge",
+   "Layer": 8,
+   "Theme": "meteor",
+   "X": 820,
+   "Y": 7300,
+   "Z": 820,
+   "Radius": 38,
+   "Secret": true,
+   "Seed": 131
+  }
+ ]
+}

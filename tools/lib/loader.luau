@@ -36,6 +36,9 @@ local function moduleFile(path: string): string?
 	if fs.isFile(path .. ".luau") then
 		return path .. ".luau"
 	end
+	if fs.isFile(path .. ".json") then
+		return path .. ".json"
+	end
 	if isDir(path) and fs.isFile(path .. "/init.luau") then
 		return path .. "/init.luau"
 	end
@@ -62,6 +65,10 @@ end
 
 function loader.require(file: string): any
 	if cache[file] ~= nil then
+		return cache[file]
+	end
+	if string.sub(file, -5) == ".json" then
+		cache[file] = require("@lune/serde").decode("json", fs.readFile(file))
 		return cache[file]
 	end
 	-- The virtual path of this module: init.luau stands for its folder.

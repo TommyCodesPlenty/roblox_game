@@ -9,4 +9,5 @@ return table.freeze({
 	Relics = require(script.Relics),
 	Economy = require(script.Economy),
 	FlightLook = require(script.FlightLook),
+	SkyMap = require(script.SkyMap),
 })
