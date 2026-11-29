@@ -164,6 +164,18 @@ function Kit.Tween(
 		goal
 	)
 	tween:Play()
+	-- A text outline (UIStroke) does not fade with the text: fade it along, or it stays on screen.
+	if goal.TextTransparency ~= nil then
+		for _, child in instance:GetChildren() do
+			if child:IsA("UIStroke") and child.ApplyStrokeMode == Enum.ApplyStrokeMode.Contextual then
+				TweenService:Create(
+					child,
+					TweenInfo.new(seconds, style or Enum.EasingStyle.Quad, direction or Enum.EasingDirection.Out),
+					{ Transparency = goal.TextTransparency }
+				):Play()
+			end
+		end
+	end
 	return tween
 end
 

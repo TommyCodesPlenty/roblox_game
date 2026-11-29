@@ -32,6 +32,7 @@ local Kit = require(script.Parent.Parent.UI.Kit)
 
 local Layers = Config.Layers
 local Look = Config.FlightLook
+local DataClient = require(script.Parent.DataClient)
 local C = Kit.Colors
 
 local FlightController = {}
@@ -42,8 +43,11 @@ local TURN_RATE = 1.7 -- radians/s of heading at full stick
 local PITCH_RATE = 1.3 -- radians/s of nose tip at full stick
 local MAX_PITCH = math.rad(100) -- a little past level, to dive onto islands
 local LIFTOFF_SECONDS = 1.8
-local CAM_BACK = 40
-local CAM_UP = 12
+local LEVEL_RATE = 0.55 -- radians/s the nose drifts back to straight up when you let go
+local CAM_BACK = 46 -- chase camera: this far behind the rocket (flat, against the heading)
+local CAM_DROP = 6 -- and this far below it, so the sky map ahead is in view
+local CAM_HOLD = 1.1 -- seconds the camera stays on the pad watching the rocket leave
+local MARKER_RANGE = 900 -- island markers show this far away (studs)
 local PICKUP_SCALE = 2.2
 local HAZARD_SCALE = 2
 local VISIBLE_LAYERS = 1 -- pickups/hazards drawn for your layer and this many above/below
@@ -120,6 +124,10 @@ type UI = {
 	Center: TextLabel,
 	Hint: TextLabel,
 	Ram: TextLabel,
+	GaugeFill: Frame,
+	GaugeTop: TextLabel,
+	GaugeBottom: TextLabel,
+	GaugeRocket: TextLabel,
 }
 
 local function buildUI(): UI
@@ -204,16 +212,59 @@ local function buildUI(): UI
 	local hint = Kit.Label(
 		gui,
 		if touch
-			then "Thumbstick: steer   ·   Jump: eject"
-			else "W/S: tip the nose   ·   A/D: turn   ·   SPACE: eject",
+			then "Push the stick to lean toward an island, let go to climb straight up   ·   Jump: eject"
+			else "Hold W to lean toward an island, let go to climb straight up   ·   A/D: turn   ·   SPACE: eject",
 		{
 			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, 0, 1, -20),
-			Size = UDim2.fromOffset(620, 24),
-			TextColor3 = C.Dim,
+			Position = UDim2.new(0.5, 0, 1, -24),
+			Size = UDim2.fromOffset(900, 30),
+			TextColor3 = Color3.new(1, 1, 1),
 		}
 	)
-	Kit.Stroke(hint, Color3.new(0, 0, 0), 2)
+	Kit.Stroke(hint, Color3.new(0, 0, 0), 2.5)
+
+	-- Height gauge on the right: where you are between the layer floor and the next barrier.
+	local gauge = Kit.new("Frame", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -40, 0.55, 0),
+		Size = UDim2.fromOffset(16, 300),
+		BackgroundColor3 = Color3.fromRGB(20, 22, 34),
+		BackgroundTransparency = 0.25,
+	}, gui)
+	Kit.Corner(gauge, 8)
+	Kit.Stroke(gauge, Color3.new(0, 0, 0), 2, true)
+	local gaugeFill = Kit.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, 0),
+		Size = UDim2.new(1, 0, 0, 0),
+		BackgroundColor3 = C.Accent,
+	}, gauge)
+	Kit.Corner(gaugeFill, 8)
+	local gaugeTop = Kit.Label(gauge, "", {
+		AnchorPoint = Vector2.new(1, 1),
+		Position = UDim2.new(1, 8, 0, -6),
+		Size = UDim2.fromOffset(220, 40),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextColor3 = C.Red,
+		TextWrapped = true,
+	})
+	Kit.Stroke(gaugeTop, Color3.new(0, 0, 0), 2)
+	local gaugeBottom = Kit.Label(gauge, "", {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, 8, 1, 6),
+		Size = UDim2.fromOffset(200, 20),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextColor3 = C.Dim,
+	})
+	Kit.Stroke(gaugeBottom, Color3.new(0, 0, 0), 2)
+	local gaugeRocket = Kit.Label(gauge, "YOU ▶", {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(0, -4, 1, 0),
+		Size = UDim2.fromOffset(70, 22),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextColor3 = C.Gold,
+	})
+	Kit.Stroke(gaugeRocket, Color3.new(0, 0, 0), 2)
 
 	gui.Parent = player:WaitForChild("PlayerGui")
 	return {
@@ -226,6 +277,10 @@ local function buildUI(): UI
 		Center = center,
 		Hint = hint,
 		Ram = ram,
+		GaugeFill = gaugeFill,
+		GaugeTop = gaugeTop,
+		GaugeBottom = gaugeBottom,
+		GaugeRocket = gaugeRocket,
 	}
 end
 
@@ -233,6 +288,10 @@ local function flash(ui: UI, text: string, color: Color3?, seconds: number?)
 	ui.Center.Text = text
 	ui.Center.TextColor3 = color or C.Accent
 	ui.Center.TextTransparency = 0
+	local stroke = ui.Center:FindFirstChildOfClass("UIStroke")
+	if stroke then
+		stroke.Transparency = 0
+	end
 	Kit.Pop(ui.Center)
 	local stamp = os.clock()
 	ui.Center:SetAttribute("Stamp", stamp)
@@ -280,6 +339,12 @@ type Flight = {
 	UI: UI,
 	Ended: boolean,
 	Connections: { RBXScriptConnection },
+	CamPos: Vector3?,
+	CamLook: Vector3?,
+	Markers: { { Island: any, Gui: BillboardGui, Text: TextLabel, Known: boolean } },
+	MarkerTick: number,
+	Aim: BasePart,
+	Lines: BasePart,
 }
 
 local current: Flight? = nil
@@ -519,6 +584,121 @@ local function hit(f: Flight, shown: Shown, now: number)
 	end
 end
 
+-- Direction cues ------------------------------------------------------------------------------
+
+-- A name tag with the distance over every island you can see from your layer (secret islands stay
+-- hidden until found). Undiscovered ones are gold, so you know where the rewards are.
+local function buildMarkers(f: Flight)
+	local data = DataClient.Data
+	local found = data and data.Islands or {}
+	for _, island in Sky.Islands do
+		local known = found[island.Id] ~= nil
+		if island.Secret and not known then
+			continue
+		end
+		local anchor = Instance.new("Part")
+		anchor.Anchored = true
+		anchor.CanCollide = false
+		anchor.CanQuery = false
+		anchor.CanTouch = false
+		anchor.Transparency = 1
+		anchor.Size = Vector3.one
+		anchor.Position = Sky.IslandTop(island) + Vector3.new(0, 18, 0)
+		anchor.Parent = f.Folder
+		local gui = Instance.new("BillboardGui")
+		gui.AlwaysOnTop = true
+		gui.LightInfluence = 0
+		gui.Size = UDim2.fromOffset(190, 46)
+		gui.MaxDistance = MARKER_RANGE
+		gui.Parent = anchor
+		local text = Kit.Label(gui, "", {
+			Size = UDim2.fromScale(1, 1),
+			TextColor3 = if known then Color3.fromRGB(200, 210, 230) else C.Gold,
+			TextScaled = true,
+		})
+		Kit.Stroke(text, Color3.new(0, 0, 0), 2)
+		table.insert(f.Markers, { Island = island, Gui = gui, Text = text, Known = known })
+	end
+end
+
+local function updateMarkers(f: Flight)
+	for _, marker in f.Markers do
+		local island = marker.Island
+		local d = (Sky.IslandTop(island) - f.Pos).Magnitude
+		marker.Gui.Enabled = d < MARKER_RANGE and math.abs(island.Layer - Sky.LayerAtStuds(f.Pos.Y)) <= 1
+		if marker.Gui.Enabled then
+			local metres = math.floor(d / Sky.StudsPerMetre(island.Layer))
+			local tag = if marker.Known then "✓ " else "★ "
+			marker.Text.Text = `{tag}{island.Name}\n{Format.Number(metres)} m`
+		end
+	end
+end
+
+-- A ring floating ahead of the nose (where you are heading) and speed streaks round the camera.
+local function buildCues(f: Flight)
+	local aim = Instance.new("Part")
+	aim.Name = "Aim"
+	aim.Anchored = true
+	aim.CanCollide = false
+	aim.CanQuery = false
+	aim.CanTouch = false
+	aim.Transparency = 1
+	aim.Size = Vector3.one
+	aim.Parent = f.Folder
+	local gui = Instance.new("BillboardGui")
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 0
+	gui.Size = UDim2.fromOffset(44, 44)
+	gui.Parent = aim
+	local ring = Kit.new("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+	}, gui)
+	Kit.Corner(ring, 22)
+	local stroke = Instance.new("UIStroke")
+	stroke.Thickness = 3
+	stroke.Color = Color3.new(1, 1, 1)
+	stroke.Transparency = 0.25
+	stroke.Parent = ring
+	Kit.new("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(6, 6),
+		BackgroundColor3 = Color3.new(1, 1, 1),
+	}, ring)
+	f.Aim = aim
+
+	local lines = Instance.new("Part")
+	lines.Name = "SpeedLines"
+	lines.Anchored = true
+	lines.CanCollide = false
+	lines.CanQuery = false
+	lines.CanTouch = false
+	lines.Transparency = 1
+	lines.Size = Vector3.new(90, 60, 1)
+	lines.Parent = f.Folder
+	local streaks = Instance.new("ParticleEmitter")
+	streaks.Name = "Streaks"
+	streaks.EmissionDirection = Enum.NormalId.Back
+	streaks.Shape = Enum.ParticleEmitterShape.Box
+	streaks.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
+	streaks.Speed = NumberRange.new(140, 180)
+	streaks.Lifetime = NumberRange.new(0.35, 0.5)
+	streaks.Size = NumberSequence.new(0.25)
+	streaks.Squash = NumberSequence.new(-3)
+	streaks.Orientation = Enum.ParticleOrientation.VelocityParallel
+	streaks.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.3, 0.45),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	streaks.LightEmission = 1
+	streaks.LockedToPart = true
+	streaks.Rate = 0
+	streaks.Parent = lines
+	f.Lines = lines
+end
+
 local function step(f: Flight, dt: number)
 	local now = os.clock()
 	local t = now - f.Start
@@ -571,7 +751,12 @@ local function step(f: Flight, dt: number)
 			local turn = -move.X
 			local tip = -move.Z
 			f.Yaw += turn * TURN_RATE * dt
-			f.Pitch = math.clamp(f.Pitch + tip * PITCH_RATE * dt, 0, MAX_PITCH)
+			if math.abs(tip) > 0.1 then
+				f.Pitch = math.clamp(f.Pitch + tip * PITCH_RATE * dt, 0, MAX_PITCH)
+			else
+				-- let go: the nose swings back to straight up, so you never get lost sideways
+				f.Pitch = math.max(f.Pitch - LEVEL_RATE * dt, 0)
+			end
 			f.Bank += ((-turn * 0.6) - f.Bank) * math.min(1, dt * 5)
 		end
 		nose, belly, heading = noseVectors(f.Yaw, f.Pitch)
@@ -641,19 +826,54 @@ local function step(f: Flight, dt: number)
 			f.UI.Ram.Text = ""
 		end
 
-		-- Chase camera: behind (on the heading's far side) and a bit above, looking ahead.
-		local blend = math.clamp(flightT / 1.5, 0, 1)
-		local chasePos = f.Pos - heading * CAM_BACK + Vector3.new(0, CAM_UP, 0) - nose * 10
-		local chaseLook = f.Pos + nose * 25
-		local camPos = camera.CFrame.Position:Lerp(chasePos, math.min(1, dt * (2.5 + 5 * blend)))
-		camera.CFrame = CFrame.lookAt(camPos, chaseLook)
-		local targetFov = 70 + (if boosting then 14 else 0) + math.clamp(speed / Sky.MaxSpeed, 0, 1) * 10
+		-- Camera. First it stays by the pad and watches the rocket leave, then it eases in behind.
+		-- Behind = flat behind the heading and a little below the rocket, looking up and ahead, so
+		-- the horizon stays at the bottom of the screen and the sky map is in front of you.
+		local lean = f.Pitch / MAX_PITCH -- 0 = straight up, 1 = level
+		local chasePos = f.Pos - heading * CAM_BACK + Vector3.new(0, -CAM_DROP + lean * (CAM_DROP + 10), 0)
+		local chaseLook = f.Pos + heading * (30 + 30 * lean) + Vector3.new(0, 34 * (1 - lean) + 6, 0)
+		if not f.CamPos then
+			f.CamPos = camera.CFrame.Position
+			f.CamLook = f.Pos + Vector3.new(0, 6, 0)
+		end
+		if flightT < CAM_HOLD then
+			f.CamLook = (f.CamLook :: Vector3):Lerp(f.Pos, math.min(1, dt * 8))
+		else
+			local ease = math.clamp((flightT - CAM_HOLD) / 1.6, 0, 1)
+			local k = 1.2 + 6 * ease * ease
+			f.CamPos = (f.CamPos :: Vector3):Lerp(chasePos, 1 - math.exp(-dt * k))
+			f.CamLook = (f.CamLook :: Vector3):Lerp(chaseLook, 1 - math.exp(-dt * (k + 2)))
+		end
+		camera.CFrame = CFrame.lookAt(f.CamPos :: Vector3, f.CamLook :: Vector3)
+		local fast = math.clamp(speed / Sky.MaxSpeed, 0, 1)
+		local targetFov = 70 + (if boosting then 14 else 0) + fast * 12
 		camera.FieldOfView += (targetFov - camera.FieldOfView) * math.min(1, dt * 3)
+
+		-- Direction cues
+		f.Aim.Position = f.Pos + nose * 70
+		local aimGui = f.Aim:FindFirstChildOfClass("BillboardGui")
+		if aimGui then
+			aimGui.Enabled = flightT > CAM_HOLD + 0.5
+		end
+		f.Lines.CFrame = camera.CFrame * CFrame.new(0, 0, -70)
+		local streaks = f.Lines:FindFirstChild("Streaks") :: ParticleEmitter?
+		if streaks then
+			streaks.Rate = if flightT > CAM_HOLD then 25 + 90 * fast + (if boosting then 80 else 0) else 0
+		end
+		f.MarkerTick -= dt
+		if f.MarkerTick <= 0 then
+			f.MarkerTick = 0.25
+			updateMarkers(f)
+		end
+		-- the controls hint fades after a few seconds
+		if flightT > 7 and f.UI.Hint.TextTransparency == 0 then
+			Kit.Tween(f.UI.Hint, 1, { TextTransparency = 1 })
+		end
 	end
 
 	-- Shake
 	f.Shake = math.max(f.Shake - dt * 2, 0)
-	local amount = shakeAmount + f.Shake
+	local amount = (shakeAmount + f.Shake) * (if t < countdown then 1 else 0.6)
 	if amount > 0 then
 		local r = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * amount
 		camera.CFrame *= CFrame.new(r)
@@ -718,6 +938,18 @@ local function step(f: Flight, dt: number)
 	f.UI.FuelFill.Size = UDim2.new(1, -8, share, -8)
 	f.UI.FuelFill.BackgroundColor3 = if share < 0.25 then C.Red else Color3.fromRGB(255, 170, 40)
 	f.UI.Pickups.Text = `$ {f.Coins} coins\n* {f.Dust} stardust`
+	local lo, hi = Sky.Band(layer)
+	local barrierHere = f.CapStuds < hi + 1
+	local top = if barrierHere then f.CapStuds else hi
+	local share2 = math.clamp((f.Pos.Y - lo) / math.max(top - lo, 1), 0, 1)
+	f.UI.GaugeFill.Size = UDim2.new(1, 0, share2, 0)
+	f.UI.GaugeRocket.Position = UDim2.new(0, -4, 1 - share2, 0)
+	local info = Layers.Get(layer)
+	f.UI.GaugeTop.Text = if barrierHere
+		then `{string.upper(info.Barrier)}\n{Format.Altitude(Sky.Metres(top))}`
+		else `NEXT: {string.upper(Layers.Get(layer + 1).Name)}\n{Format.Altitude(Sky.Metres(top))}`
+	f.UI.GaugeTop.TextColor3 = if barrierHere then C.Red else C.Green
+	f.UI.GaugeBottom.Text = Format.Altitude(Sky.Metres(lo))
 end
 
 -- Public --------------------------------------------------------------------------------------
@@ -788,8 +1020,16 @@ function FlightController.Launch()
 		UI = buildUI(),
 		Ended = false,
 		Connections = {},
+		CamPos = nil,
+		CamLook = nil,
+		Markers = {},
+		MarkerTick = 0,
+		Aim = nil :: any,
+		Lines = nil :: any,
 	}
 	current = f
+	buildCues(f)
+	buildMarkers(f)
 
 	local camera = Workspace.CurrentCamera
 	camera.CameraType = Enum.CameraType.Scriptable
