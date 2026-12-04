@@ -1,5 +1,5 @@
 [package]
-name = "tommycodesplenty/cast-into-the-sky"
+name = "tommycodesplenty/rocket-incremental"
 version = "0.1.0"
 registry = "https://github.com/UpliftGames/wally-index"
 realm = "shared"

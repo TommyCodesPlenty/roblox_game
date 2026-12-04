@@ -19,3 +19,4 @@ sourcemap.json
 Thumbs.db
 desktop.ini
 *.code-workspace
+__pycache__/

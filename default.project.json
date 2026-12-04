@@ -1,6 +1,8 @@
 {
-  "name": "cast-into-the-sky",
-  "servePlaceIds": [98963050825642],
+  "name": "rocket-incremental",
+  "servePlaceIds": [
+    98963050825642
+  ],
   "tree": {
     "$className": "DataModel",
     "ReplicatedStorage": {
@@ -32,6 +34,18 @@
         "Client": {
           "$path": "src/client"
         }
+      }
+    },
+    "ServerStorage": {
+      "$className": "ServerStorage",
+      "SetupLobbyArt": {
+        "$path": "src/studio/SetupLobbyArt.luau"
+      },
+      "SetupFlightAssets": {
+        "$path": "src/studio/SetupFlightAssets.luau"
+      },
+      "SetupSkyArt": {
+        "$path": "src/studio/SetupSkyArt.luau"
       }
     }
   }

@@ -38,4 +38,4 @@ for name, module in modules do
 	end
 end
 
-print(`[Client] Cast Into The Sky client started with {#folder:GetChildren()} modules`)
+print(`[Client] Rocket Incremental client started with {#folder:GetChildren()} modules`)

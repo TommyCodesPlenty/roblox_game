@@ -1,17 +1,13 @@
 --[[
-	Config: the only place game numbers live. Tuning after a playtest means editing
-	files in this folder, never the services.
-	Usage: local Config = require(ReplicatedStorage.Shared.Config)
+	All tuning numbers live in these modules. Shared by server and client.
 ]]
 
 return table.freeze({
-	Rarities = require(script.Rarities),
-	Worlds = require(script.Worlds),
-	Catches = require(script.Catches),
-	Sizes = require(script.Sizes),
-	Mutations = require(script.Mutations),
-	Luck = require(script.Luck),
+	Lobby = require(script.Lobby),
+	Layers = require(script.Layers),
 	Upgrades = require(script.Upgrades),
-	Events = require(script.Events),
-	Products = require(script.Products),
+	Relics = require(script.Relics),
+	Economy = require(script.Economy),
+	FlightLook = require(script.FlightLook),
+	SkyMap = require(script.SkyMap),
 })

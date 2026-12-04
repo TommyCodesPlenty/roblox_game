@@ -1,8 +1,8 @@
-# Cast Into The Sky
+# Rocket Incremental
 
-A Roblox game: throw a net into the sky, the higher it goes the rarer the catch.
+A Roblox incremental game: upgrade a little rocket and fly it higher through the sky layers.
 
-- Design doc (source of truth for every number): https://claude.ai/artifact/7Tz5FH7x5PrTWbt6YkFV96
+- Design doc: https://claude.ai/artifact/L4jtHtKR6Pue7wfQijFwPP
 - Code lives here in Git and is synced into Roblox Studio with **Rojo**.
 - The map, models and UI art are built in Studio and saved by **Team Create**.
 
@@ -69,8 +69,8 @@ Do this every time you work on code.
 3. Go to the **Plugins** tab → **Rojo** → **Connect**.
 4. Press **Play**. The Output window should show:
    ```
-   [Server] Cast Into The Sky server started with 13 modules
-   [Client] Cast Into The Sky client started with 11 modules
+   [Server] Rocket Incremental server started with 2 modules
+   [Client] Rocket Incremental client started with 1 modules
    ```
    If you see that, the setup works.
 
@@ -86,7 +86,7 @@ Every time you save a file in VS Code, it appears in Studio within a second.
 | `Packages/` | `ReplicatedStorage.Packages` |
 | `ServerPackages/` | `ServerScriptService.ServerPackages` |
 
-Anything outside those folders (Workspace, the catch models in `ReplicatedStorage.Catches`, Lighting, StarterGui) is **not** touched by Rojo. Build those in Studio.
+Anything outside those folders (Workspace, models you make, Lighting, StarterGui) is **not** touched by Rojo. Build those in Studio.
 
 ---
 
@@ -95,7 +95,7 @@ Anything outside those folders (Workspace, the catch models in `ReplicatedStorag
 Team Create lets you and your friend build the map in the same place at the same time. Rojo handles the scripts. They work together if you follow four rules:
 
 1. **Scripts: edit only in VS Code.** Never edit a script inside the Rojo folders above in Studio. The next sync overwrites it and your change is lost.
-2. **Map, models and UI art: build only in Studio.** Team Create saves them automatically. Put catch models in a `ReplicatedStorage.Catches` folder (outside `Shared`), so Rojo leaves them alone.
+2. **Map, models and UI art: build only in Studio.** Team Create saves them automatically. Put models in a `ReplicatedStorage.Models` folder (outside `Shared`), so Rojo leaves them alone.
 3. **Pull before you connect.** In GitHub Desktop click **Fetch origin** → **Pull** before connecting Rojo. When you connect, your local files are pushed into the shared place for both of you, so you want the latest code.
 4. **One Rojo connection at a time.** If both of you connect with different code, you overwrite each other. Say "I'm syncing" in your chat, and disconnect when you're done.
 
@@ -124,7 +124,7 @@ The game lives in a Roblox **Group**, so access comes from group roles, not pers
 ## 5. Day-to-day Git workflow (GitHub Desktop)
 
 1. **Fetch origin** → **Pull** to get your friend's changes.
-2. **Current branch → New branch** for each feature, e.g. `throw-meter`.
+2. **Current branch → New branch** for each feature, e.g. `flight-minigame`.
 3. Edit in VS Code, test in Studio.
 4. In GitHub Desktop, write a short summary and click **Commit**, then **Push origin**.
 5. Click **Create Pull Request**, have a look, and merge it on GitHub.
@@ -134,35 +134,81 @@ The game lives in a Roblox **Group**, so access comes from group roles, not pers
 ## 6. How the code is organised
 
 - `src/shared/Config/` holds **every number** in the game (layers, odds, prices, events). Tuning after a playtest means editing only these files.
-- `src/server/Services/` holds one module per server system (throw validation, rolls, saving, economy and so on). The server decides every result; the client only sends what the player pressed.
+- `src/server/Services/` holds one module per server system (lobby, pads, saving, economy and so on). The server decides every result; the client only sends what the player pressed.
 - `src/client/Controllers/` holds input, UI and visual effects.
 - `Main.server.luau` and `Main.client.luau` load every module in their folder, call `Init()` on all of them, then `Start()`. To add a system, add a new module with `Init` and `Start`; nothing else to register.
 
-All modules are stubs for now. Each one's header says what it does and which section of the design doc describes it.
-
 | Server service | Does |
 |---|---|
-| ThrowService | Validates throws, Power to layer, net flight |
-| RollService | Rarity, size and mutation rolls with luck |
-| ReelService | Reel-in minigame for Rare+ catches |
-| DataService | ProfileStore saving, inventory, settings |
-| EconomyService | Passive income, cash, offline earnings |
-| IndexService | Index, Master Index, display case |
-| UpgradeService | Gym gear and nets |
-| RebirthService | Rebirth and Ascension |
-| EventService | Timed server events |
-| QuestService | Daily quests, streak, bounty board |
-| Social | Friend boost, invites, announcements |
-| MonetizationService | Gamepasses and dev products |
-| Analytics | Wrapper around Roblox AnalyticsService |
+| LobbyBuilder | Builds the gameplay layer of the lobby from `Config/Lobby.luau`: pad triggers and glowing rims, station prompts and titles, sign screens, spawn, the Fog Wall overhead and sky lighting |
+| PadService | Gives each player their own pad, puts them next to it on spawn, handles the Launch and station prompts |
+| ShowcaseService | Launches the giant rocket in the middle every 150 s with a countdown board and T-10 toasts |
+
+| DataService | Loads and saves each player's progress (session-locked), autosaves, sends changes to the client |
+| FlightService | Starts flights (sends a seed), checks the finished run by replaying it, pays out; runs auto-launch |
+| BarrierService | One shared HP pool per barrier per server; breaking it moves everyone whose next barrier it was |
+| UpgradeService | Buys upgrades (Cash, Stardust and Core trees) and handles rebirth |
+| RelicService | Museum scans, relic rolls and announcements |
+| ExtrasService | Gamepasses, offline and online income, daily streak, codes, sky events, global leaderboard |
 
 | Client controller | Does |
 |---|---|
-| ThrowController | Charge meter, Perfect, release |
-| ReelController | Reel-in input and UI |
-| HUD, ShopUI, IndexUI | Screens |
-| OnboardingController | First 60 seconds |
-| CameraFX, RevealFX, UIFX, SkyGrade, SoundFX | Polish effects |
+| LobbyUI | Shows short server messages as a toast at the top of the screen |
+| DataClient | Local copy of the player's data and stats |
+| HUD | Wallet, layer and barrier bar, launch and auto buttons, banners, results card |
+| Menus | Workshop, Museum, Reactor (rebirth) and Store screens |
+| FlightController | The 3D side-on flight run: your avatar riding the rocket, hazards, pickups, boss barriers |
+| PadVisuals | The pad rocket in the lobby lifts off and lands when a player flies |
+
+### How a run works
+
+The server sends only a random seed. `Shared/Game/Flight.luau` turns the seed into the same run on both sides, the client plays it and reports which objects it touched, and the server replays it with `Flight.Simulate` to decide the pay-out. `lune run tools/test-flight` checks that client and server always agree, and `lune run tools/sim-economy [hours] [players]` simulates a player to check the pacing (about 1 h to the first rebirth, about 17 h to break the last Earth barrier solo).
+
+### The lobby art (Blender)
+
+All models (terrain, mountains, ocean, city, launch complex, rockets, station buildings) are made by `tools/blender/build_lobby.py`. It exports one `RocketLobby.glb` with a small colour-palette texture, plus preview renders.
+
+```powershell
+# with Blender installed:
+blender -b -P tools/blender/build_lobby.py -- out --render
+```
+
+Getting it into the place (once per new version of the art):
+
+1. In Studio: **File → Import 3D** and pick `RocketLobby.glb`. Keep the default settings and click **Import**.
+2. Open **View → Command Bar**, paste this and press Enter:
+   ```lua
+   require(game.ServerStorage.SetupLobbyArt)()
+   ```
+   It renames the model to `LobbyArt`, lines it up with the pads (using three marker cubes), anchors it and sets up collisions.
+3. Save the place.
+
+The gameplay layer (`Workspace.Lobby`) is already in the place file. If you change pad or station positions, change them in both `Config/Lobby.luau` and the top of `build_lobby.py`.
+
+### The flight models (Blender)
+
+`tools/blender/build_flight.py` makes the 5 rocket tiers, pickups, 18 hazards, 8 barrier bosses, a cloud and the landing parachute in one `FlightAssets.glb`.
+
+```powershell
+blender -b -P tools/blender/build_flight.py -- out --render
+```
+
+1. In Studio: **File → Import 3D**, pick `FlightAssets.glb`, click **Import**.
+2. In the Command Bar run:
+   ```lua
+   require(game.ServerStorage.SetupFlightAssets)()
+   ```
+   It fixes the rotation with the marker cubes and moves every model into `ReplicatedStorage.FlightAssets`. Without that folder the run still works, with plain blocks.
+3. Save the place.
+
+### Building the place file
+
+```powershell
+rojo build default.project.json -o RocketIncremental.rbxl
+lune run tools/bake-lobby RocketIncremental.rbxl
+```
+
+`bake-lobby` saves `Workspace.Lobby` into the file so it shows in Studio without pressing Play.
 
 ### Checking code
 

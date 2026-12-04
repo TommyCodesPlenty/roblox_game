@@ -4,20 +4,37 @@
 
 	Usage:
 		local Remotes = require(ReplicatedStorage.Shared.Remotes)
-		Remotes.Event("ThrowRequest"):FireServer(charge)
+		Remotes.Event("Notify"):FireClient(player, "Hello")
 
-	Rule: the client only sends what the player did (charge %, button presses).
-	The server decides every result (layer, catch, cash). See doc section "Anti-exploit".
+	Rule: the client only sends what the player did (steering, button presses).
+	The server decides every result (height, pickups, cash).
 ]]
 
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local EVENTS = {
-	-- "ThrowRequest", "ThrowResult", "ReelInput", "CatchRevealed", "Announcement",
+	"Notify", -- server -> client: short message shown as a toast (LobbyUI)
+	"Data", -- server -> client: the player's whole save + context, after every change
+	"Barriers", -- server -> all: { [layer] = hp share 0..1 } of this server's barriers
+	"Banner", -- server -> client: big centre text (new layer, rebirth, server events)
+	"AutoResult", -- server -> client: an auto-launch flight's payout
+	"Popup", -- server -> client: a reward window (daily streak, offline earnings)
+	"PadFlight", -- server -> all: a pad's rocket lifts off / lands (pad index, flying)
+	"StartLaunch", -- server -> client: the player used their pad's Launch prompt
+	"OpenMenu", -- server -> client: the player used a station prompt (menu name)
+	"FlightState", -- server -> client: fuel, totals, new barrier, and the end of a flight
+	"FlightAction", -- client -> server: ("Eject") / ("Claim", pickup id) / ("Hit", hazard id)
+	"Island", -- server -> client: discovered an island / opened a chest (reward info)
 }
 local FUNCTIONS = {
-	-- "BuyUpgrade", "Rebirth",
+	"Launch", -- client -> server: start a flight from your pad; returns the flight setup
+	"GoHome", -- () -> ok: back to your pad (when not flying)
+	"BuyUpgrade", -- (upgrade id, amount) -> ok, message
+	"Scan", -- (layer) -> relic result
+	"Rebirth", -- () -> ok, message
+	"RedeemCode", -- (code) -> ok, message
+	"SetAutoLaunch", -- (on) -> ok, message
 }
 
 local FOLDER_NAME = "Remotes"
